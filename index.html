@@ -39,6 +39,12 @@
     .recipe-actions {flex-wrap:wrap}
     .stage-position {display:flex;align-items:center;gap:5px;color:var(--green);font-size:14px}
     .stage-position select {min-height:36px;padding:4px 5px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--green);font:inherit}
+    .stage-continuation {border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+    .stage-continuation summary {cursor:pointer;color:var(--green);font-weight:700}
+    .stage-continuation-options {display:grid;gap:6px;margin-top:8px}
+    .stage-continuation-options label {display:flex;align-items:flex-start;gap:8px;padding:3px 0}
+    .stage-continuation-options input {flex:none;margin-top:3px}
+    .stage-continuation .scan-help {margin:8px 0 0}
     .ingredient-actions {display:flex;align-items:center;gap:3px}
     .ingredient-actions [data-drag-ingredient] {
       width:38px;min-height:40px;padding:0;border:0;border-radius:8px;background:#eeece4;
@@ -141,8 +147,6 @@
     .baker-summary {margin:10px 0;color:var(--green);font-weight:700}
     .baker-starter {margin-top:8px}
     .baker-starter[hidden] {display:none}
-    .baker-carry {grid-column:1/-1}
-    .section-editor:first-child .baker-carry {display:none}
     .stage-mass {
       margin:12px 0 0;
       text-align:right;
@@ -394,7 +398,7 @@
     main.innerHTML=`<div class="recipe-screen" id="recipe-zoom-area">${crumb([{label:'Moja kuchnia',route:'home'},{label:b.name,route:`book:${b.id}`},{label:c.name,route:`category:${b.id}:${c.id}`},{label:r.name}])}${viewZoomControls('Widok przepisu','<button type="button" class="quiet-button" id="recipe-print">Zapisz / drukuj PDF</button>')}<article class="recipe-view"><header class="recipe-cover">${r.photo?`<img class="recipe-photo" src="${esc(r.photo)}" alt="Zdjęcie przepisu">`:''}<div class="eyebrow">${esc(c.name)} · ${esc(b.name)}</div><h1 class="heading">${esc(r.name)}</h1>${r.description?`<p class="recipe-description">${esc(r.description)}</p>`:''}${recipeSourceMarkup(r.sourceUrl)}</header><section class="portion-control" aria-label="Przeliczanie przepisu"><div class="calc-field"><label for="scale-scope">Przelicz</label><select id="scale-scope"><option value="all">Cały przepis</option>${r.sections.map((s,i)=>`<option value="${i}">Tylko: ${esc(s.name||`Etap ${i+1}`)}</option>`).join('')}</select></div><div class="calc-field"><label for="scale-mode">Według</label><select id="scale-mode"><option value="portions">Liczby porcji</option><option value="ingredient">Ilości składnika</option><option value="mass">Docelowej masy</option>${r.showPansAndMixer!==false?'<option value="pans">Liczby foremek</option>':''}</select></div><div class="calc-field portion-field" id="portion-setting"><label for="portion-count">Porcje</label><input id="portion-count" type="number" min="1" max="100" step="1" value="${base}"></div><div id="ingredient-setting" class="calc-field" hidden><label for="scale-ingredient">Składnik</label><select id="scale-ingredient"></select></div><div id="target-setting" class="calc-field" hidden><label for="scale-target">Nowa ilość</label><input id="scale-target" type="text" placeholder="np. 300 g"></div><div class="calc-field" id="fixed-goal-setting" hidden><label for="fixed-goal">Cel dla etapu</label><select id="fixed-goal">
       <option value="">Przelicz proporcjonalnie</option><option value="mass">Zachowaj składnik i dopasuj masę</option>
       ${r.showPansAndMixer!==false?'<option value="pans">Zachowaj składnik i dopasuj foremki</option>':''}
-    </select></div><div class="calc-field" id="target-mass-setting" hidden><label for="target-mass">Docelowa masa etapu (g)</label><input id="target-mass" type="number" min="1" inputmode="decimal"></div><div class="calc-field" id="pan-count-setting" hidden><label for="pan-count">Liczba foremek</label><input id="pan-count" type="number" min="1" step="1" inputmode="numeric"></div><details class="baking-settings" ${r.showPansAndMixer===false?'hidden':''}><summary>Foremki i limit robota</summary><div class="baking-fields"><div class="calc-field"><label for="pan-mass">Ciasto na foremkę (g)</label><input id="pan-mass" type="number" min="1" inputmode="decimal"></div><div class="calc-field"><label for="mixer-limit">Limit masy ciasta robota (g)</label><input id="mixer-limit" type="number" min="1" inputmode="decimal"></div></div></details><p id="baking-summary" class="calc-note" aria-live="polite" hidden></p><p id="scale-note" class="calc-note">Wybierz, czy przeliczać cały przepis, czy tylko jeden etap.</p></section><div class="top-actions recipe-actions" style="justify-content:flex-end;margin:0 0 14px">${r.sections.length ? `<button type="button" class="quiet-button" data-action="cook-recipe:${b.id}:${c.id}:${r.id}">Tryb gotowania</button>` : ''}<button class="quiet-button" data-action="edit-recipe:${b.id}:${c.id}:${r.id}">Edytuj przepis</button><button type="button" class="quiet-button" data-action="copy-recipe:${b.id}:${c.id}:${r.id}">Skopiuj przepis</button><button class="danger-button" data-action="delete-recipe:${b.id}:${c.id}:${r.id}">Usuń</button></div>${r.sections.map((s,i)=>`<section class="recipe-section" data-scale-section="${i}"><h2>${esc(s.name||`Etap ${i+1}`)}</h2>${s.description?`<p class="section-description">${esc(s.description)}</p>`:''}${s.ingredients?.length?`<div class="label">Składniki</div><ul class="ingredient-list">${s.ingredients.map((x,j)=>`<li><span class="amount" data-base-amount="${esc(x.amount||'')}" data-scale-section="${i}" data-scale-item="${i}:${j}">${esc(x.amount||'')}</span><span>${esc(x.name||'')}${linkedIngredientButton(x)}${r.bakerPercentages?`<small class="baker-percent" data-baker-percent hidden></small>`:''}</span></li>`).join('')}</ul>`:''}${s.instructions?`<div class="label" style="margin-bottom:8px">Jak przygotować</div><p class="instructions">${esc(s.instructions)}</p>`:''}${stagePhotosMarkup(s)}${r.bakerPercentages?`<p class="baker-summary" data-baker-summary hidden></p>`:''}<p class="stage-mass" data-stage-mass hidden></p></section>`).join('')}${r.remarks?`<section class="recipe-section"><h2>Uwagi</h2><p class="instructions">${esc(r.remarks)}</p></section>`:''}<div class="bake-journal-button"><button type="button" class="quiet-button" data-action="journal-recipe:${b.id}:${c.id}:${r.id}">Dziennik wypieków</button></div></article></div>`;
+    </select></div><div class="calc-field" id="target-mass-setting" hidden><label for="target-mass">Docelowa masa etapu (g)</label><input id="target-mass" type="number" min="1" inputmode="decimal"></div><div class="calc-field" id="pan-count-setting" hidden><label for="pan-count">Liczba foremek</label><input id="pan-count" type="number" min="1" step="1" inputmode="numeric"></div><details class="baking-settings" ${r.showPansAndMixer===false?'hidden':''}><summary>Foremki i limit robota</summary><div class="baking-fields"><div class="calc-field"><label for="pan-mass">Ciasto na foremkę (g)</label><input id="pan-mass" type="number" min="1" inputmode="decimal"></div><div class="calc-field"><label for="mixer-limit">Limit masy ciasta robota (g)</label><input id="mixer-limit" type="number" min="1" inputmode="decimal"></div></div></details><p id="baking-summary" class="calc-note" aria-live="polite" hidden></p><p id="scale-note" class="calc-note">Wybierz, czy przeliczać cały przepis, czy tylko jeden etap.</p></section><div class="top-actions recipe-actions" style="justify-content:flex-end;margin:0 0 14px">${r.sections.length ? `<button type="button" class="quiet-button" data-action="cook-recipe:${b.id}:${c.id}:${r.id}">Tryb gotowania</button>` : ''}<button class="quiet-button" data-action="edit-recipe:${b.id}:${c.id}:${r.id}">Edytuj przepis</button><button type="button" class="quiet-button" data-action="copy-recipe:${b.id}:${c.id}:${r.id}">Skopiuj przepis</button><button class="danger-button" data-action="delete-recipe:${b.id}:${c.id}:${r.id}">Usuń</button></div>${r.sections.map((s,i)=>`<section class="recipe-section" data-scale-section="${i}"><h2>${esc(s.name||`Etap ${i+1}`)}</h2>${stageContinuationMarkup(r.sections,i)}${s.description?`<p class="section-description">${esc(s.description)}</p>`:''}${s.ingredients?.length?`<div class="label">Składniki</div><ul class="ingredient-list">${s.ingredients.map((x,j)=>`<li><span class="amount" data-base-amount="${esc(x.amount||'')}" data-scale-section="${i}" data-scale-item="${i}:${j}">${esc(x.amount||'')}</span><span>${esc(x.name||'')}${linkedIngredientButton(x)}${r.bakerPercentages?`<small class="baker-percent" data-baker-percent hidden></small>`:''}</span></li>`).join('')}</ul>`:''}${s.instructions?`<div class="label" style="margin-bottom:8px">Jak przygotować</div><p class="instructions">${esc(s.instructions)}</p>`:''}${stagePhotosMarkup(s)}${r.bakerPercentages?`<p class="baker-summary" data-baker-summary hidden></p>`:''}<p class="stage-mass" data-stage-mass hidden></p></section>`).join('')}${r.remarks?`<section class="recipe-section"><h2>Uwagi</h2><p class="instructions">${esc(r.remarks)}</p></section>`:''}<div class="bake-journal-button"><button type="button" class="quiet-button" data-action="journal-recipe:${b.id}:${c.id}:${r.id}">Dziennik wypieków</button></div></article></div>`;
     setupRecipeScaling(r,base,scaleable);
     bindViewZoom(r.viewZoom,zoom=>saveViewZoom(r,zoom));
     main.querySelector('#recipe-print').addEventListener('click',()=>window.print());
@@ -878,6 +882,7 @@
       const times = instructionTimers(text);
       stage.innerHTML = `<p class="eyebrow">Etap ${step+1} z ${recipe.sections.length}</p>
         <h3>${esc(section.name || `Etap ${step+1}`)}</h3>
+        ${stageContinuationMarkup(recipe.sections,step)}
         ${section.description ? `<p>${esc(section.description)}</p>` : ''}
         <ul class="cooking-ingredients">${(section.ingredients||[]).map((item,i)=>{
           const key = `${step}:${i}`;
@@ -929,11 +934,8 @@
     const amountsBySection = sections.map(section => [...section.querySelectorAll('[data-base-amount]')]);
     const addedMasses = amountsBySection.map((amounts,i) =>
       measuredStageMass(amounts.map(el=>el.dataset.baseAmount),recipe.sections[i].ingredients));
-    const baseMasses = [];
-    recipe.sections.forEach((stage,i)=>{
-      const previous = stage.continuesPreviousStage ? baseMasses[i-1] : null;
-      baseMasses.push(combineStageMass(addedMasses[i],previous));
-    });
+    const included = includedStageIndices(recipe.sections);
+    const carriedMasses = included.map((indices,i)=>totalStageMass(addedMasses,indices,i));
     const defaultStage = addedMasses.findLastIndex(mass=>mass?.max>0);
     if (recipe.showPansAndMixer!==false) mixerLimit.value = localStorage.getItem('domowa-kuchnia-mixer-limit') || '';
 
@@ -990,8 +992,9 @@
         }
       }
       if (baking) {
-        const previous = recipe.sections[selectedStage]?.continuesPreviousStage ? baseMasses[selectedStage-1] : null;
-        const carriedWeight = previous?.min || 0;
+        const carried = carriedMasses[selectedStage];
+        const carriedWeight = carried?.min || 0;
+        const priorStages = included[selectedStage]?.size>2 ? 'z połączonych etapów' : 'z wcześniejszego etapu';
         const addedWeight = addedMasses[selectedStage];
         const pans = Number(panCount.value);
         const wanted = byMass ? Number(targetMass.value) : (Number.isInteger(pans) && pans>0 ? pans*gramsPerPan : 0);
@@ -1002,10 +1005,10 @@
           explanation = 'Wybierz składnik i wpisz dodatnią ilość w zgodnej jednostce.';
         } else if (!Number.isFinite(wanted) || wanted<=0) {
           explanation = byMass ? 'Wpisz docelową masę etapu w gramach.' : 'Wpisz liczbę foremek i masę ciasta na jedną foremkę.';
-        } else if (previous && (previous.partial || previous.min!==previous.max)) {
+        } else if (carried && (carried.partial || carried.min!==carried.max)) {
           explanation = 'Podaj dokładne ilości w poprzednich etapach tego ciasta.';
         } else if (wanted<carriedWeight) {
-          explanation = `Ciasto z poprzedniego etapu waży już ${formatGrams(carriedWeight)}.`;
+          explanation = `Ciasto ${priorStages} waży już ${formatGrams(carriedWeight)}.`;
         } else if (fixed) {
           const ingredient = recipe.sections[selectedStage].ingredients[selected.index];
           const amounts = amountsBySection[selectedStage].map(el=>el.dataset.baseAmount);
@@ -1018,7 +1021,7 @@
               (others && (others.partial || others.min!==others.max))) {
             explanation = 'Podaj masę stałego składnika i dokładne ilości pozostałych składników w tym etapie.';
           } else if (available<0) {
-            explanation = previous ? 'Ciasto z poprzedniego etapu i stały składnik razem przekraczają docelową masę.'
+            explanation = carried ? `Ciasto ${priorStages} i stały składnik razem przekraczają docelową masę.`
               : 'Stały składnik waży więcej niż docelowa masa całego etapu.';
           } else if (!others?.min && available>0) {
             explanation = 'Podaj masę składników, których ilość można dopasować.';
@@ -1034,13 +1037,14 @@
           explanation = 'Wybierz etap, w którym wszystkie dodawane składniki mają podaną dokładną masę.';
         } else {
           ratio = (wanted-carriedWeight)/addedWeight.min;
-          explanation = previous
-            ? `Uwzględniono ${formatGrams(carriedWeight)} ciasta z poprzedniego etapu. Przeliczono tylko dodawane składniki.`
+          explanation = carried
+            ? `Uwzględniono ${formatGrams(carriedWeight)} ciasta ${priorStages}. Przeliczono tylko dodawane składniki.`
             : 'Przeliczono wybrany etap. Pozostałe etapy zachowują zapisane ilości.';
         }
       }
       note.textContent = explanation;
-      let previousBaker, previousMass;
+      const ownMasses = [];
+      const ownBakerAmounts = [];
       const currentMasses = sections.map((section,i) => {
         const inScope = fixed ? selectedStage===i : scope.value==='all' || Number(scope.value)===i;
         for (const el of amountsBySection[i]) {
@@ -1050,14 +1054,17 @@
         }
         const amounts = amountsBySection[i].map(el=>el.textContent);
         const stage = recipe.sections[i];
+        const priorCount = included[i].size-1;
         if (recipe.bakerPercentages) {
-          previousBaker = updateBakerPercentages(section,stage,amounts,inScope?(fixedIngredientRatio??ratio):1,
-            stage.continuesPreviousStage ? previousBaker : undefined);
+          const own = readBakerAmounts(stage,amounts,inScope?(fixedIngredientRatio??ratio):1);
+          ownBakerAmounts.push(own);
+          const total = totalBakerAmounts(ownBakerAmounts,included[i]);
+          renderBakerPercentages(section,own.masses,total,priorCount>0);
         }
-        const carried = stage.continuesPreviousStage ? previousMass : null;
-        previousMass = combineStageMass(measuredStageMass(amounts,stage.ingredients),carried);
-        renderStageMass(section,previousMass,Boolean(carried));
-        return previousMass;
+        ownMasses.push(measuredStageMass(amounts,stage.ingredients));
+        const total = totalStageMass(ownMasses,included[i]);
+        renderStageMass(section,total,priorCount);
+        return total;
       });
       const mass = currentMasses[selectedStage];
       const messages = [];
@@ -1224,17 +1231,42 @@
     };
   }
 
-  function updateBakerPercentages(section,stage,amounts,ratio,previous) {
-    const summary = section.querySelector('[data-baker-summary]');
-    const labels = section.querySelectorAll('[data-baker-percent]');
+  function continuedStageIndices(section,index) {
+    if (Array.isArray(section?.continuedStages)) {
+      return [...new Set(section.continuedStages.filter(i=>Number.isInteger(i) && i>=0 && i<index))];
+    }
+    return section?.continuesPreviousStage===true && index>0 ? [index-1] : [];
+  }
+
+  function includedStageIndices(sections) {
+    const included = [];
+    for (const [index,section] of sections.entries()) {
+      const contributors = new Set([index]);
+      for (const previous of continuedStageIndices(section,index)) {
+        for (const earlier of included[previous]) contributors.add(earlier);
+      }
+      included.push(contributors);
+    }
+    return included;
+  }
+
+  function totalStageMass(ownMasses,indices,omit) {
+    let mass = null;
+    for (const index of indices) {
+      if (index!==omit) mass = combineStageMass(mass,ownMasses[index]);
+    }
+    return mass;
+  }
+
+  function readBakerAmounts(stage,amounts,ratio) {
     const masses = amounts.map((amount,i)=>{
       const bounds = massInGrams(amount,stage.ingredients?.[i]?.name);
       return bounds && bounds[0]===bounds[1] ? bounds[0] : null;
     });
-    let flour = (previous?.flour||0)+(Number(stage.starterFlourGrams)||0)*ratio;
-    let water = (previous?.water||0)+(Number(stage.starterWaterGrams)||0)*ratio;
-    let missing = previous?.missing || false;
-    let hasFlour = Boolean(previous?.hasFlour || flour>0);
+    let flour = (Number(stage.starterFlourGrams)||0)*ratio;
+    let water = (Number(stage.starterWaterGrams)||0)*ratio;
+    let missing = false;
+    let hasFlour = flour>0;
     (stage.ingredients||[]).forEach((item,i)=>{
       const name = (item.name||'').trim().toLocaleLowerCase('pl');
       const isFlour = /^(mąka|mąki|maka|maki)(?:\s|$)/u.test(name);
@@ -1248,6 +1280,24 @@
       if (isFlour) flour += masses[i];
       else water += masses[i];
     });
+    return {flour,water,missing,hasFlour,masses};
+  }
+
+  function totalBakerAmounts(ownAmounts,indices) {
+    const total = {flour:0,water:0,missing:false,hasFlour:false};
+    for (const index of indices) {
+      const own = ownAmounts[index];
+      total.flour += own.flour;
+      total.water += own.water;
+      total.missing ||= own.missing;
+      total.hasFlour ||= own.hasFlour;
+    }
+    return total;
+  }
+
+  function renderBakerPercentages(section,masses,{flour,water,missing,hasFlour},withPrevious) {
+    const summary = section.querySelector('[data-baker-summary]');
+    const labels = section.querySelectorAll('[data-baker-percent]');
     const format = new Intl.NumberFormat('pl',{maximumFractionDigits:1});
     const percent = grams=>format.format(grams/flour*100)+'%';
     const canCalculate = flour>0 && !missing;
@@ -1257,12 +1307,11 @@
     });
     summary.hidden = !hasFlour;
     if (hasFlour) {
-      const label = previous ? 'Hydracja po tym etapie' : 'Hydracja';
+      const label = withPrevious ? 'Hydracja po tym etapie' : 'Hydracja';
       summary.textContent = canCalculate
         ? `${label}: ${percent(water)} · Mąka: ${formatGrams(flour)} · Woda: ${formatGrams(water)}`
         : 'Podaj dokładne masy mąki i wody, aby obliczyć hydrację.';
     }
-    return {flour,water,missing,hasFlour};
   }
 
   const roundedGrams = value=>Math.round(value*1000)/1000;
@@ -1281,7 +1330,7 @@
     const output = section.querySelector('[data-stage-mass]');
     output.hidden = !mass || mass.unmeasured;
     const notes = [];
-    if (includesPrevious) notes.push('z poprzednim etapem');
+    if (includesPrevious) notes.push(includesPrevious>1 ? 'z wcześniejszymi etapami' : 'z wcześniejszym etapem');
     if (mass?.estimated) notes.push('dla płynów przyjęto 1 ml ≈ 1 g');
     if (mass?.partial) notes.push('suma podanych mas');
     output.textContent = mass ? `Masa etapu: ${mass.estimated?'ok. ':''}${formatQuantityBounds(mass,'g')}${notes.length?' ('+notes.join(', ')+')':''}` : '';
@@ -1898,6 +1947,13 @@
     });
   }
   function simpleForm(title,label,value,saveText,save){showForm(title,`<form id="edit-form" class="form"><div class="field"><label for="item-name">${label}</label><input id="item-name" name="name" required maxlength="70" value="${esc(value)}" placeholder="Wpisz nazwę" autofocus></div><div class="form-actions"><button type="button" class="quiet-button" data-close>Anuluj</button><button class="primary-button">${saveText}</button></div></form>`,f=>{const name=String(f.get('name')).trim();if(!name)return;save(name);closeForm();render()})}
+  function stageContinuationMarkup(sections,index) {
+    const earlier = continuedStageIndices(sections[index],index);
+    if (!earlier.length) return '';
+    const names = earlier.map(source=>sections[source].name?.trim() || `Etap ${source+1}`);
+    return `<p class="scan-help">Kontynuacja: ${esc(names.join(' · '))}</p>`;
+  }
+
   function stagePhotosMarkup(section) {
     if (!section.photos?.length) return '';
     return `<div class="stage-photos">${section.photos.map((photo,index)=>
@@ -1917,23 +1973,25 @@
           <p class="scan-help">Stuknij mikrofon na klawiaturze i podyktuj składniki. Między nimi powiedz „przecinek” lub „nowy wiersz”.</p>
           <div><button type="button" class="quiet-button" data-insert-dictation>Dodaj podyktowane składniki</button></div>
           <span role="status" class="scan-help" data-dictation-status></span>
-        </div></details><p class="stage-mass" data-stage-mass hidden></p>
+        </div></details>
+      <details class="stage-continuation" data-stage-continuation hidden>
+        <summary>Kontynuacja wcześniejszych etapów</summary>
+        <div class="stage-continuation-options" data-stage-continuation-options></div>
+        <p class="scan-help">Etap przejmuje całość wybranych części. Poniżej podaj przygotowanie, a w składnikach wpisz tylko to, co dodajesz.</p>
+      </details><p class="stage-mass" data-stage-mass hidden></p>
       <div class="baker-starter field-row" data-baker-starter ${baker?'':'hidden'}>
-        <div class="baker-carry"><label><input type="checkbox" data-baker-continue ${s.continuesPreviousStage?'checked':''}> Kontynuuj poprzedni etap</label>
-          <div class="scan-help">Uwzględnia ciasto z poprzedniego etapu w masie i hydracji. W składnikach etapu wpisz tylko to, co dodajesz.</div></div>
         <label>Mąka w użytym zaczynie (g)<input type="number" min="0" step="any" inputmode="decimal" data-starter-flour value="${esc(s.starterFlourGrams ?? '')}"></label>
         <label>Woda w użytym zaczynie (g)<input type="number" min="0" step="any" inputmode="decimal" data-starter-water value="${esc(s.starterWaterGrams ?? '')}"></label>
       </div></div><div class="field"><label>Sposób przygotowania</label><textarea data-s-instructions placeholder="Opisz, co zrobić w tym etapie…">${esc(s.instructions||'')}</textarea></div>
       <div class="field"><label>Zdjęcia etapu <input type="file" accept="image/*" multiple data-add-stage-photos></label>
         <div class="stage-photo-editor" data-stage-photos>${(s.photos||[]).map(stagePhotoEditorItem).join('')}</div>
       </div></div></div>`}
-  function readBakingStage(section,index) {
+  function readBakingStage(section) {
     const flour = Number(section.querySelector('[data-starter-flour]').value);
     const water = Number(section.querySelector('[data-starter-water]').value);
     return {
       ...(flour>0?{starterFlourGrams:flour}:{}),
-      ...(water>0?{starterWaterGrams:water}:{}),
-      ...(index>0&&section.querySelector('[data-baker-continue]').checked?{continuesPreviousStage:true}:{})
+      ...(water>0?{starterWaterGrams:water}:{})
     };
   }
   function parseDictatedStage(text,defaultName,numbered) {
@@ -2701,6 +2759,7 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
     const chatGPTCategory = draft&&old?.chatGPTCategory;
     const content=`<form id="edit-form" class="form">${draft&&old?.importNotice?`<p class="scan-help" role="status">${esc(old.importNotice)}</p>`:''}<div class="field"><label for="recipe-name">Nazwa przepisu</label><input id="recipe-name" name="name" required maxlength="90" value="${esc(old?.name||'')}" placeholder="np. Sos pomidorowy"></div>${recipeSourceMarkup(old?.sourceUrl)}${chatGPTCategory?chatGPTDestinationMarkup(book,chatGPTCategory):''}<div class="field"><label for="recipe-description">Krótki opis</label><textarea id="recipe-description" name="description" class="small-area" maxlength="280" placeholder="Kilka słów o tym przepisie…">${esc(old?.description||'')}</textarea></div><div class="field"><label for="recipe-photo-edit">Zdjęcie przepisu</label><input id="recipe-photo-edit" type="file" accept="image/*"><span class="scan-help">Możesz wybrać zdjęcie z galerii albo zrobić nowe aparatem.</span><div class="photo-preview-box" id="recipe-photo-preview">${old?.photo?`<img class="recipe-photo-preview" src="${esc(old.photo)}" alt="Podgląd zdjęcia przepisu">`:'<span class="scan-help">Nie dodano jeszcze zdjęcia.</span>'}</div>${old?.photo?`<label><input type="checkbox" name="removePhoto"> Usuń obecne zdjęcie przy zapisie</label>`:''}</div>${tileStyleFields(old)}<div class="field"><label for="recipe-servings">Podstawowa liczba porcji</label><input id="recipe-servings" name="servings" type="number" min="1" max="100" step="1" value="${initialServings}"><span class="scan-help">Na tej podstawie aplikacja przeliczy ilości składników.</span></div><div class="field"><label><input type="checkbox" name="showPansAndMixer" ${(old?.showPansAndMixer ?? Boolean(old?.id))?'checked':''}> Pokaż foremki i limit robota</label></div><div class="field"><label><input type="checkbox" name="bakerPercentages" ${old?.bakerPercentages?'checked':''}> Procenty piekarskie</label><span class="scan-help">Dla pieczywa: wpisuj nazwy składników od „Mąka” lub „Woda”. Jeśli używasz zaczynu, podaj w etapie masę mąki i wody zawartą w wykorzystanej ilości zaczynu.</span></div><div id="sections">${sections.map((s,i)=>sectionMarkup(s,i,Boolean(old?.bakerPercentages))).join('')}</div><button type="button" class="add-link" id="add-section">＋ Dodaj część / etap</button><div class="field"><label for="recipe-remarks">Uwagi do przepisu</label><textarea id="recipe-remarks" name="remarks" class="small-area" maxlength="4000">${esc(old?.remarks||'')}</textarea></div><div class="form-actions"><button type="button" class="quiet-button" data-close>Anuluj</button><button class="primary-button">${existing?'Zapisz zmiany':'Zapisz przepis'}</button></div></form>`;
     const pendingPhotos = new Map();
+    const continuations = new Map();
     let saving = false;
     showForm(chatGPTCategory?'Sprawdź recepturę z ChatGPT':existing?'Edytuj przepis':'Nowy przepis',content,async(fd,form)=>{
       const name = String(fd.get('name')).trim();
@@ -2712,18 +2771,23 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
         {id:id(),name:newCategoryName,recipes:[]})
         : destination ? catBy(book,destination.slice(9)) : cat;
       if (!target) return toast('Wybierz dział, w którym chcesz zapisać przepis.');
-      const sections = [...form.querySelectorAll('[data-section]')].map((el,index)=>({
+      const parsed = [...form.querySelectorAll('[data-section]')].map(el=>({element:el,stage:{
         name:el.querySelector('[data-s-name]').value.trim(),
         ...(el.dataset.description?{description:el.dataset.description}:{}),
         instructions:el.querySelector('[data-s-instructions]').value.trim(),
-        ...readBakingStage(el,index),
+        ...readBakingStage(el),
         ingredients:[...el.querySelectorAll('.ingredient-editor')].map(ingredientFromEditor)
           .filter(item=>item.name||item.amount||item.tableLink||item.recipeLink),
         photos:[...el.querySelectorAll('[data-stage-photo] img')].map(image=>{
           const src = image.getAttribute('src');
           return pendingPhotos.get(src)||src;
         })
-      })).filter(section=>section.name||section.description||section.instructions||section.ingredients.length||section.photos.length);
+      }})).filter(({stage})=>stage.name||stage.description||stage.instructions||stage.ingredients.length||stage.photos.length);
+      const elements = parsed.map(item=>item.element);
+      const sections = parsed.map(({element,stage})=>{
+        const continuedStages = earlierStageSelections(element,elements);
+        return {...stage,...(continuedStages.length?{continuedStages}:{})};
+      });
       const submit = form.querySelector('.form-actions .primary-button');
       saving = true;
       submit.disabled = true;
@@ -2795,6 +2859,36 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
     };
     const photoInput=document.querySelector('#recipe-photo-edit'),photoPreview=document.querySelector('#recipe-photo-preview');photoInput.addEventListener('change',()=>{const file=photoInput.files?.[0];if(!file)return;if(coverPreviewUrl)URL.revokeObjectURL(coverPreviewUrl);const url=coverPreviewUrl=URL.createObjectURL(file);photoPreview.innerHTML=`<img class="recipe-photo-preview" src="${url}" alt="Podgląd wybranego zdjęcia">`;const remove=form=>form.querySelector('[name=removePhoto]');const removeCheck=document.querySelector('#edit-form [name=removePhoto]');if(removeCheck)removeCheck.checked=false});
     const sectionsRoot = document.querySelector('#sections');
+    const initialStages = [...sectionsRoot.children];
+    initialStages.forEach((element,index)=>{
+      const linked = continuedStageIndices(sections[index],index).map(source=>initialStages[source]);
+      continuations.set(element,new Set(linked));
+    });
+
+    function earlierStageSelections(element,ordered) {
+      const selected = continuations.get(element);
+      return ordered.slice(0,ordered.indexOf(element)).flatMap((source,index)=>selected?.has(source)?[index]:[]);
+    }
+
+    function updateContinuationSummary(details,number) {
+      const text = 'Kontynuacja wcześniejszych etapów';
+      details.querySelector('summary').textContent = number ? `${text} (${number})` : text;
+    }
+
+    function updateContinuationChoices() {
+      const ordered = [...sectionsRoot.children];
+      const names = ordered.map(stage=>stage.querySelector('[data-s-name]').value.trim());
+      ordered.forEach((element,index)=>{
+        const details = element.querySelector('[data-stage-continuation]');
+        const selected = earlierStageSelections(element,ordered);
+        details.hidden = index===0;
+        details.querySelector('[data-stage-continuation-options]').innerHTML = names.slice(0,index).map((name,source)=>
+          `<label><input type="checkbox" data-stage-source="${source}" ${selected.includes(source)?'checked':''}>
+            <span>Etap ${source+1}${name?' · '+esc(name):''}</span></label>`).join('');
+        updateContinuationSummary(details,selected.length);
+      });
+    }
+
     function updateSectionOrder() {
       const sections = [...sectionsRoot.children];
       const options = sections.map((_,i)=>`<option value="${i}">${i+1}</option>`).join('');
@@ -2806,6 +2900,7 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
         position.setAttribute('aria-label',`Pozycja etapu ${index+1} z ${sections.length}`);
         position.closest('[data-stage-position]').hidden = sections.length<2;
       });
+      updateContinuationChoices();
     }
     updateSectionOrder();
     sectionsRoot.addEventListener('change',event=>{
@@ -2817,6 +2912,17 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
       const to = Number(position.value);
       const target = sections[to];
       if (!target || target===section) return;
+      const reordered = [...sections];
+      reordered.splice(from,1);
+      reordered.splice(to,0,section);
+      const indexes = new Map(reordered.map((item,index)=>[item,index]));
+      const invalid = reordered.some((item,index)=>[...(continuations.get(item)||[])]
+        .some(source=>indexes.get(source)>=index));
+      if (invalid) {
+        position.value = String(from);
+        toast('Etap musi zostać za etapami, które kontynuuje. Zmień najpierw jego kontynuację.');
+        return;
+      }
       const focused = document.activeElement===position;
       sectionsRoot.insertBefore(section,from<to ? target.nextElementSibling : target);
       updateSectionOrder();
@@ -2850,8 +2956,11 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
         }
       }
       if (event.target.closest('[data-remove-section]')) {
-        if (sectionsRoot.children.length>1) section.remove();
-        else toast('Przepis musi mieć przynajmniej jeden etap');
+        if (sectionsRoot.children.length>1) {
+          section.remove();
+          continuations.delete(section);
+          for (const selected of continuations.values()) selected.delete(section);
+        } else toast('Przepis musi mieć przynajmniej jeden etap');
         updateSectionOrder();
       }
     });
@@ -2876,15 +2985,19 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
       refreshEditorMasses();
     });
     function refreshEditorMasses() {
-      let previousMass;
-      for (const section of sectionsRoot.children) {
+      const ordered = [...sectionsRoot.children];
+      const graph = ordered.map(element=>({continuedStages:earlierStageSelections(element,ordered)}));
+      const included = includedStageIndices(graph);
+      const ownMasses = ordered.map(section=>{
         const rows = section.querySelectorAll('.ingredient-editor');
         const ingredients = Array.from(rows,row=>ingredientFromEditor(row))
           .filter(ingredient=>ingredient.amount||ingredient.name||ingredient.tableLink||ingredient.recipeLink);
-        const carried = section.querySelector('[data-baker-continue]').checked ? previousMass : null;
-        previousMass = combineStageMass(measuredStageMass(ingredients.map(item=>item.amount),ingredients),carried);
-        renderStageMass(section,previousMass,Boolean(carried));
-      }
+        return measuredStageMass(ingredients.map(item=>item.amount),ingredients);
+      });
+      ordered.forEach((section,index)=>{
+        const total = totalStageMass(ownMasses,included[index]);
+        renderStageMass(section,total,included[index].size-1);
+      });
     }
     refreshEditorMasses();
     sectionsRoot.addEventListener('change',event=>{
@@ -2908,8 +3021,20 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
     });
     bindIngredientDragging(sectionsRoot);
     bindIngredientLinks(sectionsRoot,existing ? old.id : null);
+    sectionsRoot.addEventListener('change',event=>{
+      if (event.target.matches('[data-s-name]')) updateContinuationChoices();
+      if (!event.target.matches('[data-stage-source]')) return;
+      const element = event.target.closest('[data-section]');
+      const source = sectionsRoot.children[Number(event.target.dataset.stageSource)];
+      if (!continuations.has(element)) continuations.set(element,new Set());
+      const selected = continuations.get(element);
+      if (event.target.checked) selected.add(source);
+      else selected.delete(source);
+      updateContinuationSummary(event.target.closest('[data-stage-continuation]'),selected.size);
+      refreshEditorMasses();
+    });
     sectionsRoot.addEventListener('input',event=>{
-      if (event.target.matches('[data-amount],[data-ing-name],[data-baker-continue]')) refreshEditorMasses();
+      if (event.target.matches('[data-amount],[data-ing-name]')) refreshEditorMasses();
     });
     sectionsRoot.addEventListener('click',event=>{
       if (event.target.closest('[data-remove-ingredient],[data-remove-section]')) refreshEditorMasses();
