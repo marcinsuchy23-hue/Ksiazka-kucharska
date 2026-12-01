@@ -84,6 +84,7 @@
     .table-component-fields {display:grid;grid-template-columns:minmax(62px,.8fr) minmax(0,1.5fr) auto;gap:6px;margin:8px 0}
     .table-component-fields input {min-width:0}
     .table-components-list {padding-left:20px;margin:8px 0}
+    .marinade-row-name {font-size:1.18em;font-weight:750;line-height:1.2}
     .table-components-open {display:block;font-size:.88em;padding:5px 0;text-align:left}
     .table-print-components {display:none}
     .recipe-more {display:block;margin:16px auto 0}
@@ -3190,6 +3191,7 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
       route={type:'home'};
       return renderHome();
     }
+    const isMarinade = cookbookStorage.isMarinadeTable(table);
     main.innerHTML = `<div class="recipe-screen" id="recipe-zoom-area">
       ${crumb([{label:'Moja kuchnia',route:'home'},{label:table.name}])}
       <section class="page-head"><h1 class="heading">${esc(table.name)}</h1>
@@ -3214,11 +3216,13 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
       results.innerHTML = rows.length ? `<div class="prep-table-scroll prep-list" tabindex="0" role="region" aria-label="${esc(table.name)}">
         <table class="custom-table"><thead><tr>${table.columns.map(column=>`<th scope="col">${esc(column.label)}</th>`).join('')}
           <th scope="col" class="custom-table-row-action"><span class="custom-table-visually-hidden">Edycja</span></th></tr></thead>
-          <tbody>${rows.map(row=>`<tr>${table.columns.map((column,i)=>`<td>${esc(row.cells[column.id]||'—')}
-            ${i===0&&(row.recipeLink||row.components?.length)?`<button type="button" class="text-button table-components-open"
-              data-action="open-linked-table-row:${esc(table.id)}:${esc(row.id)}">${row.recipeLink?'Podgląd':`Składniki (${row.components.length})`}</button>`:''}
-            ${i===0&&row.components?.length?`<div class="table-print-components"><strong>Składniki</strong>
-              <ul>${row.components.map(({amount,name})=>`<li>${esc([amount,name].filter(Boolean).join(' '))}</li>`).join('')}</ul></div>`:''}</td>`).join('')}
+          <tbody>${rows.map(row=>`<tr>${table.columns.map((column,i)=>{
+            const value = esc(row.cells[column.id]||'—');
+            const label = i===0&&isMarinade ? `<strong class="marinade-row-name">${value}</strong>` : value;
+            return `<td>${label}${i===0&&(row.recipeLink||row.components?.length)?`<button type="button" class="text-button table-components-open"
+              data-action="open-linked-table-row:${esc(table.id)}:${esc(row.id)}">${row.recipeLink?'Podgląd':`Składniki (${row.components.length})`}</button>`:''}${i===0&&row.components?.length?`<div class="table-print-components"><strong>Składniki</strong>
+              <ul>${row.components.map(({amount,name})=>`<li>${esc([amount,name].filter(Boolean).join(' '))}</li>`).join('')}</ul></div>`:''}</td>`;
+          }).join('')}
             <td class="custom-table-row-action"><button type="button" class="custom-table-row-edit" aria-label="Edytuj wiersz" title="Edytuj wiersz" data-action="edit-table-row:${table.id}:${row.id}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4.5-1 12-12a2 2 0 0 0-4-4l-12 12Z"/></svg>
             </button></td>
