@@ -206,7 +206,7 @@
 </aside>
 <div id="overlay-root"></div><div id="toast-root"></div>
 <script src="./recipe-link-import.js?v=104"></script>
-<script src="./cookbook-storage.js?v=105"></script>
+<script src="./cookbook-storage.js?v=114"></script>
 <script src="./chatgpt-recipe-import.js?v=113"></script>
 <script>
 (async()=>{
@@ -2923,7 +2923,7 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
   const tableTemplates = {
     blank:{name:'',labels:['Nazwa','Uwagi']},
     prep:{name:'Prep',labels:['Produkt','Temperatura (°C)','Czas','Porcja','Uwagi']},
-    marinade:{name:'Zalewy i marynaty',labels:['Nazwa','Czas marynowania','Uwagi']},
+    marinade:{name:'Zalewy i marynaty',kind:'marinade',labels:['Nazwa','Czas marynowania','Uwagi']},
     conversions:{name:'Przeliczniki kuchenne',labels:['Produkt','Miara','Waga (g)','Uwagi']},
     yield:{name:'Wydajność produktów',labels:['Produkt','Waga przed obróbką','Waga po obróbce','Ubytek']}
   };
@@ -3023,7 +3023,9 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
         if (!form.isConnected) return;
         const rows = (table?.rows||[]).map(row=>({...row,
           cells:Object.fromEntries(savedColumns.map(column=>[column.id,row.cells[column.id]||'']))}));
-        const updated = {...table,id:table?.id||id(),name,photo,columns:savedColumns,rows};
+        const isMarinade = template.kind==='marinade' || (table && cookbookStorage.isMarinadeTable(table));
+        const updated = {...table,id:table?.id||id(),name,photo,columns:savedColumns,rows,
+          ...(isMarinade?{template:'marinade'}:{})};
         if (!updateCustomTable(updated)) return;
         closeForm();
         navigate(`custom-table:${updated.id}`);
@@ -3112,7 +3114,9 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
   }
 
   function editCustomTableRow(table,row) {
-    showForm(row?'Edytuj wiersz':'Dodaj wiersz',`<form id="edit-form" class="form">
+    const isMarinade = cookbookStorage.isMarinadeTable(table);
+    const title = isMarinade ? (row?'Edytuj pozycję':'Dodaj pozycję') : (row?'Edytuj wiersz':'Dodaj wiersz');
+    showForm(title,`<form id="edit-form" class="form">
       ${table.columns.map(column=>`<div class="field"><label>${esc(column.label)}
         <textarea name="cell-${esc(column.id)}" rows="1" maxlength="3000">${esc(row?.cells[column.id]||'')}</textarea></label></div>`).join('')}
       <div class="field"><label>Powiązany przepis
@@ -3120,7 +3124,7 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
           ${row?.recipeLink&&!resolveRecipeLink(row.recipeLink)?`<option value="recipe:${esc(row.recipeLink)}">Niedostępny przepis</option>`:''}
           ${recipeLinkOptions()}
         </select></label></div>
-      <details class="table-components-editor" ${row?.components?.length?'open':''}>
+      <details class="table-components-editor" ${isMarinade||row?.components?.length?'open':''}>
         <summary>Składniki</summary>
         <div id="table-component-list">${(row?.components||[]).map(tableComponentFields).join('')}</div>
         <button type="button" class="text-button" id="add-table-component">＋ Dodaj składnik</button>

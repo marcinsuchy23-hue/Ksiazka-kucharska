@@ -65,6 +65,50 @@
     return {...value,sections};
   }
 
+  function foldTableLabel(value) {
+    return String(value??'').toLocaleLowerCase('pl').normalize('NFD')
+      .replace(/\p{M}/gu,'').replace(/ł/g,'l').trim().replace(/\s+/g,' ');
+  }
+
+  function isMarinadeTable(table) {
+    return table?.template==='marinade' ||
+      /(?:^|[^\p{L}\d])(?:zalew[ay]|marynat[ay]|redukcj[ae])(?=$|[^\p{L}\d])/u.test(foldTableLabel(table?.name));
+  }
+
+  const marinadeColumns = new Map([
+    ['ilosc wody','Woda'],
+    ['woda','Woda'],
+    ['sol','Sól'],
+    ['cukier','Cukier']
+  ]);
+
+  function migrateMarinadeColumns(table) {
+    if (table.template==='marinade' || !isMarinadeTable(table) || !table.columns.some(column=>
+      /^nazwa(?: (?:zalewy|marynaty|redukcji))?$/.test(foldTableLabel(column.label)))) return table;
+    const migrated = new Map();
+    for (const column of table.columns) {
+      const ingredient = marinadeColumns.get(foldTableLabel(column.label));
+      if (ingredient) migrated.set(column.id,ingredient);
+    }
+    if (!migrated.size) return table;
+
+    const columns = table.columns.filter(column=>!migrated.has(column.id));
+    const rows = table.rows.map(row=>{
+      const cells = {...row.cells};
+      const components = [...row.components];
+      for (const [columnId,name] of migrated) {
+        const amount = (cells[columnId]??'').trim();
+        delete cells[columnId];
+        if (!amount) continue;
+        const alreadyPresent = components.some(component=>
+          foldTableLabel(component.name)===foldTableLabel(name) && component.amount?.trim()===amount);
+        if (!alreadyPresent) components.push({name,amount});
+      }
+      return {...row,cells,components};
+    });
+    return {...table,template:'marinade',columns,rows};
+  }
+
   function checkedTable(value,seen) {
     checkEntity(value,seen);
     const columnIds = new Set();
@@ -87,7 +131,7 @@
       const components = list(row.components,true).map(checkedIngredient);
       return {...row,cells,components};
     });
-    return {...value,rows};
+    return migrateMarinadeColumns({...value,rows});
   }
 
   function normalize(data) {
@@ -332,5 +376,5 @@
   }
 
   const photos = {prepare:preparePhotos,encode:encodePhotos,hydrate:hydratePhotos};
-  window.cookbookStorage = {normalize,recipeEntries,importRecipes,restoreSnapshot,photos};
+  window.cookbookStorage = {normalize,isMarinadeTable,recipeEntries,importRecipes,restoreSnapshot,photos};
 })();
