@@ -1,4 +1,4 @@
-const CACHE = 'moja-kuchnia-v116';
+const CACHE = 'moja-kuchnia-v117';
 const OCR_CACHE = 'moja-kuchnia-ocr-v1';
 const path = file => new URL(file,self.registration.scope).href;
 const INDEX = path('index.html');

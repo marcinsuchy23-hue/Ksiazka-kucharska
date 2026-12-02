@@ -2358,13 +2358,15 @@ Lista preparation dania głównego i każdego półproduktu musi mieć przynajmn
 
 Limity: nazwa przepisu do 90 znaków, nazwa działu do 70, nazwa półproduktu do 60, opis do 280, uwagi i każdy krok do 4000. Porcje muszą być liczbą całkowitą od 1 do 100.
 
-Jeśli ten czat obsługuje działający, interaktywny podgląd:
+Stwórz działający interaktywny formularz receptury bezpośrednio w rozmowie, wykorzystując Intelligent UI (inteligentny interfejs), jeśli ta funkcja jest dostępna w tym czacie. Użyj edytowalnych pól i działających przycisków. Nie pokazuj kodu źródłowego formularza.
 1. Pokaż czytelny podgląd nazwy, działu, porcji, opisu, składników z ilością i jednostką, kroków, półproduktów i uwag. Pokaż osobno składniki dania i każdego półproduktu.
-2. Dodaj działającą ikonę ołówka „Edytuj recepturę”. Umożliw zmianę wszystkich pól oraz dodawanie, usuwanie i zmianę składników, kroków i półproduktów. Pokaż „Zatwierdź recepturę” w pierwszym podglądzie i przy edycji.
-3. Dopiero po poprawnej walidacji i kliknięciu „Zatwierdź recepturę” zakończ edycję i pokaż „Kopiuj recepturę”. Po kliknięciu tego przycisku skopiuj do schowka wyłącznie JSON z aktualnego, zatwierdzonego obiektu, np. przez JSON.stringify. Nie pokazuj kodu w podglądzie.
+2. Dodaj działającą ikonę ołówka „Edytuj recepturę”. Umożliw zmianę wszystkich pól, w tym nazwy przepisu, nazw składników, gramatury i jednostek, oraz dodawanie, usuwanie i zmianę składników, kroków i półproduktów. Pokaż „Zatwierdź recepturę” w pierwszym podglądzie i przy edycji.
+3. Dopiero po poprawnej walidacji i kliknięciu „Zatwierdź recepturę” zakończ edycję i udostępnij „Kopiuj recepturę”. Jeśli formularz ma dostęp do schowka, przycisk ma kopiować wyłącznie JSON z aktualnymi, zatwierdzonymi danymi. Potwierdź skopiowanie dopiero po udanym zapisie do schowka. Nie pokazuj JSON-u w podglądzie.
 4. Po ponownym wejściu w edycję unieważnij zatwierdzenie i ukryj kopiowanie do czasu kolejnego zatwierdzenia. Nie kopiuj wcześniejszej wersji.
 
-Jeśli czat nie obsługuje działającego formularza albo kopiowania z podglądu, nie pokazuj niedziałających przycisków. Pokaż czytelny podgląd w rozmowie i przyjmij poprawki. Po zmianie pokaż zaktualizowany podgląd i ponownie poczekaj na wiadomość „Zatwierdzam”. Dopiero po zatwierdzeniu i na osobną prośbę „Kopiuj recepturę” udostępnij sam aktualny JSON do skopiowania. Jeśli kopiowanie bez pokazania kodu jest niedostępne, użyj jednego osobnego bloku kodu json z przyciskiem Kopiuj.
+Edycja w wiadomościach. Jeśli w tym czacie nie da się uruchomić edytowalnego formularza albo użytkownik napisze „Edytuj w rozmowie”, pokaż czytelny podgląd aktualnej receptury z ponumerowanymi składnikami i krokami. Nie pokazuj niedziałających przycisków. Powiedz, że poprawki można wpisać zwykłą wiadomością, np. „Zmień masło na 150 g i usuń krok 3”. Przyjmuj też zmiany nazwy, działu, porcji, opisu, półproduktów i uwag. Po każdej poprawce unieważnij wcześniejsze zatwierdzenie i pokaż zaktualizowany podgląd. Przed kopiowaniem poczekaj na wiadomość „Zatwierdzam”.
+
+Kopiowanie bez przycisku w formularzu. Jeśli kopiowanie w formularzu jest niedostępne, zapis do schowka się nie udał lub używasz edycji w wiadomościach, powiedz użytkownikowi, że po zatwierdzeniu może napisać „Kopiuj recepturę”. Dopiero na tę osobną prośbę udostępnij wyłącznie aktualny, zatwierdzony JSON. Jeśli czat udostępnia kopiowanie bez pokazywania danych, użyj tej funkcji. W przeciwnym razie podaj jeden blok kodu json do skopiowania, bez dodatkowego tekstu.
 
 Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
 
