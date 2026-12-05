@@ -162,6 +162,7 @@
     .backup-recipe:last-child {border-bottom:0}
     .backup-recipe[hidden] {display:none}
     .backup-recipe small {display:block;color:var(--muted);margin-top:3px}
+    #pdf-recipe-list .backup-recipe-label span {min-width:0;overflow-wrap:anywhere}
     .backup-import-actions {flex-wrap:wrap}
     .backup-button {display:inline-flex;align-items:center;gap:7px}
     .backup-icon {width:17px;height:17px;flex:none}
@@ -197,7 +198,7 @@
         <svg class="backup-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h4l2 3h7a2 2 0 0 1 2 2v1M3 18l3-7a2 2 0 0 1 2-1h12a1 1 0 0 1 1 1.4l-3 7.4a2 2 0 0 1-2 1.2H5a2 2 0 0 1-2-2Z"/></svg>
         <span class="backup-label">Wczytaj kopię</span>
       </button>
-      <button type="button" class="quiet-button backup-button" id="export-pdf-button" title="Pobierz wszystkie przepisy jako PDF" aria-label="Pobierz wszystkie przepisy jako PDF">
+      <button type="button" class="quiet-button backup-button" id="export-pdf-button" title="Zapisz przepisy jako PDF" aria-label="Zapisz przepisy jako PDF">
         <svg class="backup-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M5 10V4a1 1 0 0 1 1-1h8l5 5v2m-5-7v5h5M5 19v1a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
           <text x="12" y="17" fill="currentColor" text-anchor="middle" font-family="sans-serif" font-size="8.5" font-weight="bold">PDF</text>
@@ -1704,7 +1705,7 @@
     overlay.style.setProperty('--form-viewport-height', viewport.height + 'px');
   }
 
-  function showForm(title,content,onSave) {
+  function showForm(title,content,onSave,intro='Zmiany zapisują się na tym urządzeniu.') {
     formCleanup?.();
     formCleanup = undefined;
     const shell = document.querySelector('.shell');
@@ -1719,7 +1720,7 @@
       window.visualViewport?.addEventListener('scroll', fitFormToViewport);
     }
     const root = document.querySelector('#overlay-root');
-    root.innerHTML = `<div class="form-overlay"><section class="dialog" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header class="dialog-head"><div><h2>${esc(title)}</h2><p class="dialog-intro">Zmiany zapisują się na tym urządzeniu.</p></div><button type="button" class="icon-button" data-close aria-label="Zamknij">✕</button></header>${content}</section></div>`;
+    root.innerHTML = `<div class="form-overlay"><section class="dialog" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header class="dialog-head"><div><h2>${esc(title)}</h2>${intro?`<p class="dialog-intro">${esc(intro)}</p>`:''}</div><button type="button" class="icon-button" data-close aria-label="Zamknij">✕</button></header>${content}</section></div>`;
     const dialog = root.querySelector('.dialog');
     // Keep the software keyboard closed until the person selects a field.
     dialog.querySelectorAll('[autofocus]').forEach(field=>field.removeAttribute('autofocus'));
@@ -3422,9 +3423,13 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
     downloadFile(new Blob([contents],{type:'application/json'}),filename);
   }
 
-  function cookbookPdfRecipes(cookbook) {
-    const entries = cookbookStorage.recipeEntries(cookbook);
-    const recipeNames = new Map(entries.map(({recipe})=>[recipe.id,recipe.name]));
+  function recipeSelectionLabel({book,category,recipe},index) {
+    return `<label class="backup-recipe-label"><input type="checkbox" name="recipes" value="${index}">
+      <span><strong>${esc(recipe.name)}</strong><small>${esc(book.name)} · ${esc(category.name)}</small></span></label>`;
+  }
+
+  function cookbookPdfRecipes(cookbook,selected) {
+    const recipeNames = new Map(cookbookStorage.recipeEntries(cookbook).map(({recipe})=>[recipe.id,recipe.name]));
     const tables = new Map(cookbook.tables.map(table=>[table.id,table]));
     function ingredientName(item) {
       const [tableId,rowId] = item.tableLink?.split(':') || [];
@@ -3435,7 +3440,7 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
       return linked && linked!==item.name ? `${item.name} (${linked})` : item.name;
     }
 
-    return entries.map(({book,category,recipe})=>{
+    return selected.map(({book,category,recipe})=>{
       const stageNames = recipe.sections.map((section,index)=>section.name?.trim() || `Etap ${index+1}`);
       return {
         name:recipe.name, book:book.name, category:category.name, servings:Number(recipe.servings)||4,
@@ -3452,27 +3457,102 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
     });
   }
 
-  const pdfButton = document.querySelector('#export-pdf-button');
-  pdfButton.addEventListener('click',async()=>{
-    pdfButton.disabled = true;
-    pdfButton.setAttribute('aria-busy','true');
+  async function saveRecipePdf(cookbook,selected,button) {
+    if (!selected.length || button.disabled) return;
+    const dialog = button.closest('.dialog');
+    const status = dialog.querySelector('#pdf-export-status');
+    status.hidden = false;
+    status.textContent = 'Przygotowuję PDF…';
+    button.disabled = true;
+    button.setAttribute('aria-busy','true');
+    try {
+      const {createCookbookPdf} = await import('./cookbook-pdf.js?v=118');
+      if (!dialog.isConnected) return;
+      const pdf = await createCookbookPdf(cookbookPdfRecipes(cookbook,selected));
+      if (!dialog.isConnected) return;
+      downloadFile(pdf,'moja-ksiazka-kucharska.pdf');
+      closeForm();
+      toast('PDF z przepisami jest gotowy.');
+    } catch {
+      status.textContent = 'Nie udało się przygotować PDF z przepisami.';
+    } finally {
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+    }
+  }
+
+  function choosePdfRecipes(cookbook,entries) {
+    showForm('Które przepisy zapisać w PDF?',`
+      <p class="scan-help" id="pdf-export-status" role="status" hidden></p>
+      <div class="form-actions backup-import-actions">
+        <button type="button" class="primary-button" id="pdf-all-recipes">Wszystkie przepisy</button>
+        <button type="button" class="quiet-button" id="pdf-choose-recipes">Wybierz z listy</button>
+      </div>`,undefined,'');
+    document.querySelector('#pdf-all-recipes').addEventListener('click',event=>saveRecipePdf(cookbook,entries,event.currentTarget));
+    document.querySelector('#pdf-choose-recipes').addEventListener('click',()=>selectPdfRecipes(cookbook,entries));
+  }
+
+  function selectPdfRecipes(cookbook,entries) {
+    showForm('Wybierz przepisy do PDF',`<div class="form">
+      <div class="field"><label for="pdf-recipe-search">Szukaj przepisu</label>
+        <input type="search" id="pdf-recipe-search" placeholder="Nazwa przepisu, książki lub działu"></div>
+      <form id="edit-form" class="form">
+        <div class="backup-recipe-list" id="pdf-recipe-list" role="group" aria-label="Przepisy do PDF">
+          ${entries.map((entry,index)=>`<div class="backup-recipe">${recipeSelectionLabel(entry,index)}</div>`).join('')}
+        </div>
+        <p class="scan-help" id="pdf-no-results" hidden>Nie znaleziono przepisów.</p>
+        <p class="scan-help" id="pdf-selected-count" role="status"></p>
+        <p class="scan-help" id="pdf-export-status" role="status" hidden></p>
+        <div class="form-actions backup-import-actions">
+          <button type="button" class="quiet-button" id="pdf-back">Wstecz</button>
+          <button type="submit" class="primary-button" disabled>Zapisz zaznaczone</button>
+        </div>
+      </form>
+    </div>`,async(data,form)=>{
+      const selected = data.getAll('recipes').map(index=>entries[Number(index)]);
+      await saveRecipePdf(cookbook,selected,form.querySelector('[type=submit]'));
+      if (form.isConnected) updateSelection();
+    },'');
+    const form = document.querySelector('#edit-form');
+    const list = form.querySelector('#pdf-recipe-list');
+    const button = form.querySelector('[type=submit]');
+    function updateSelection() {
+      const count = list.querySelectorAll('input:checked').length;
+      form.querySelector('#pdf-selected-count').textContent = `Zaznaczono ${count} ${plural(count,'przepis','przepisy','przepisów')}`;
+      button.disabled = !count || button.hasAttribute('aria-busy');
+    }
+    updateSelection();
+    list.addEventListener('change',updateSelection);
+    const search = document.querySelector('#pdf-recipe-search');
+    const rows = [...list.children];
+    const terms = entries.map(({book,category,recipe})=>searchText(`${recipe.name} ${book.name} ${category.name}`));
+    search.addEventListener('input',()=>{
+      const query = searchText(search.value);
+      let found = false;
+      rows.forEach((row,index)=>{
+        const match = terms[index].includes(query);
+        row.hidden = !match;
+        found ||= match;
+      });
+      list.hidden = !found;
+      form.querySelector('#pdf-no-results').hidden = found;
+    });
+    form.querySelector('#pdf-back').addEventListener('click',()=>choosePdfRecipes(cookbook,entries));
+  }
+
+  document.querySelector('#export-pdf-button').addEventListener('click',()=>{
     try {
       const current = localStorage.getItem(KEY);
       const cookbook = current!==null && current!==savedCookbook
         ? cookbookStorage.normalize(JSON.parse(current)) : state;
-      const recipes = cookbookPdfRecipes(cookbook);
-      if (!recipes.length) {
+      const entries = cookbookStorage.recipeEntries(cookbook);
+      if (!entries.length) {
         toast(damagedCookbook ? 'Odtwórz kopię książki, aby pobrać przepisy.' : 'Nie ma jeszcze przepisów do zapisania w PDF.');
         return;
       }
-      const {createCookbookPdf} = await import('./cookbook-pdf.js?v=118');
-      downloadFile(await createCookbookPdf(recipes),'moja-ksiazka-kucharska.pdf');
-      toast('PDF z przepisami jest gotowy.');
+      choosePdfRecipes(cookbook,entries);
     } catch {
-      toast('Nie udało się przygotować PDF z przepisami.');
-    } finally {
-      pdfButton.disabled = false;
-      pdfButton.removeAttribute('aria-busy');
+      toast('Nie udało się odczytać przepisów do PDF.');
     }
   });
 
@@ -3546,8 +3626,7 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
           <input type="search" id="backup-search" placeholder="Nazwa przepisu, książki lub działu"></div>
         <div class="backup-recipe-list" role="group" aria-label="Przepisy z kopii">
           ${entries.map(({book,category,recipe},i)=>`<div class="backup-recipe">
-            <label class="backup-recipe-label"><input type="checkbox" name="recipes" value="${i}">
-            <span><strong>${esc(recipe.name)}</strong><small>${esc(book.name)} · ${esc(category.name)}</small></span></label>
+            ${recipeSelectionLabel({book,category,recipe},i)}
             <div class="field backup-recipe-route" hidden>
               <label for="import-route-${i}">Gdzie dodać ten przepis</label>
               <select id="import-route-${i}" name="route-${i}"></select>
