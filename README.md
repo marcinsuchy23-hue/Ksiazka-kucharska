@@ -6,4 +6,4 @@ Instalowalna książka kucharska na telefon i komputer. Przepisy, zdjęcia, nota
 - [Instalacja na telefonie i praca offline](README-INSTALACJA.md)
 - [Import przepisu z linku](README-IMPORT-LINK.md)
 - [Import receptury z ChatGPT, schemat i przykład](README-IMPORT-CHATGPT.md)
-- [Licencje bibliotek do odczytu zdjęć](NOTICE.md)
+- [Licencje bibliotek do odczytu zdjęć i zapisu PDF](NOTICE.md)

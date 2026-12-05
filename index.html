@@ -165,6 +165,11 @@
     .backup-import-actions {flex-wrap:wrap}
     .backup-button {display:inline-flex;align-items:center;gap:7px}
     .backup-icon {width:17px;height:17px;flex:none}
+    #export-pdf-button .backup-icon {width:20px;height:20px}
+    @media (max-width:380px) {
+      .topbar .top-actions {gap:6px}
+      .topbar .backup-button {min-width:42px;padding-inline:10px;justify-content:center}
+    }
     html.app-swipe {overscroll-behavior-x:none}
     body.form-open {
       position:fixed;
@@ -191,6 +196,13 @@
       <button type="button" class="quiet-button backup-button" id="import-button" title="Wczytaj kopię zapasową" aria-label="Wczytaj kopię zapasową">
         <svg class="backup-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h4l2 3h7a2 2 0 0 1 2 2v1M3 18l3-7a2 2 0 0 1 2-1h12a1 1 0 0 1 1 1.4l-3 7.4a2 2 0 0 1-2 1.2H5a2 2 0 0 1-2-2Z"/></svg>
         <span class="backup-label">Wczytaj kopię</span>
+      </button>
+      <button type="button" class="quiet-button backup-button" id="export-pdf-button" title="Pobierz wszystkie przepisy jako PDF" aria-label="Pobierz wszystkie przepisy jako PDF">
+        <svg class="backup-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 10V4a1 1 0 0 1 1-1h8l5 5v2m-5-7v5h5M5 19v1a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          <text x="12" y="17" fill="currentColor" text-anchor="middle" font-family="sans-serif" font-size="8.5" font-weight="bold">PDF</text>
+        </svg>
+        <span class="backup-label">PDF</span>
       </button>
       <button type="button" class="quiet-button backup-button" id="export-button" title="Zapisz kopię zapasową" aria-label="Zapisz kopię zapasową">
         <svg class="backup-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h13l4 4v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M7 3v6h9V3M7 21v-8h10v8"/></svg>
@@ -3395,15 +3407,74 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
   document.addEventListener('change',e=>{if(e.target.id==='recipe-photo'&&e.target.files?.[0]){const b=bookBy(route.book),c=catBy(b,route.category);if(b&&c)scanPhoto(e.target.files[0],b,c);e.target.value=''}});
   document.querySelector('#home-link').addEventListener('click',e=>{e.preventDefault();navigate('home')});
 
-  function downloadCookbook(contents,filename) {
-    const blob = new Blob([contents],{type:'application/json'});
+  function downloadFile(blob,filename) {
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
     link.href = url;
     link.download = filename;
+    document.body.append(link);
     link.click();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30_000);
   }
+
+  function downloadCookbook(contents,filename) {
+    downloadFile(new Blob([contents],{type:'application/json'}),filename);
+  }
+
+  function cookbookPdfRecipes(cookbook) {
+    const entries = cookbookStorage.recipeEntries(cookbook);
+    const recipeNames = new Map(entries.map(({recipe})=>[recipe.id,recipe.name]));
+    const tables = new Map(cookbook.tables.map(table=>[table.id,table]));
+    function ingredientName(item) {
+      const [tableId,rowId] = item.tableLink?.split(':') || [];
+      const table = tables.get(tableId);
+      const row = table?.rows.find(row=>row.id===rowId);
+      const linked = recipeNames.get(item.recipeLink) || (row && tableRowName(table,row));
+      if (!item.name) return linked || '';
+      return linked && linked!==item.name ? `${item.name} (${linked})` : item.name;
+    }
+
+    return entries.map(({book,category,recipe})=>{
+      const stageNames = recipe.sections.map((section,index)=>section.name?.trim() || `Etap ${index+1}`);
+      return {
+        name:recipe.name, book:book.name, category:category.name, servings:Number(recipe.servings)||4,
+        description:recipe.description, remarks:recipe.remarks, sourceUrl:recipeWebUrl(recipe.sourceUrl)?.href,
+        sections:recipe.sections.map((section,index)=>{
+          const earlier = continuedStageIndices(section,index).map(source=>stageNames[source]);
+          return {
+            name:stageNames[index], description:section.description, instructions:section.instructions,
+            continuation:earlier.length ? `Kontynuacja: ${earlier.join(' · ')}` : '',
+            ingredients:section.ingredients.map(item=>({amount:item.amount, name:ingredientName(item)}))
+          };
+        })
+      };
+    });
+  }
+
+  const pdfButton = document.querySelector('#export-pdf-button');
+  pdfButton.addEventListener('click',async()=>{
+    pdfButton.disabled = true;
+    pdfButton.setAttribute('aria-busy','true');
+    try {
+      const current = localStorage.getItem(KEY);
+      const cookbook = current!==null && current!==savedCookbook
+        ? cookbookStorage.normalize(JSON.parse(current)) : state;
+      const recipes = cookbookPdfRecipes(cookbook);
+      if (!recipes.length) {
+        toast(damagedCookbook ? 'Odtwórz kopię książki, aby pobrać przepisy.' : 'Nie ma jeszcze przepisów do zapisania w PDF.');
+        return;
+      }
+      const {createCookbookPdf} = await import('./cookbook-pdf.js?v=118');
+      downloadFile(await createCookbookPdf(recipes),'moja-ksiazka-kucharska.pdf');
+      toast('PDF z przepisami jest gotowy.');
+    } catch {
+      toast('Nie udało się przygotować PDF z przepisami.');
+    } finally {
+      pdfButton.disabled = false;
+      pdfButton.removeAttribute('aria-busy');
+    }
+  });
 
   document.querySelector('#export-button').addEventListener('click',async()=>{
     if (damagedCookbook && savedCookbook!==null) {
