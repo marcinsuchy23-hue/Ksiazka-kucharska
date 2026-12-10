@@ -36,6 +36,17 @@
       :root {-webkit-text-size-adjust:100%}
       input,textarea,select {font-size:18px!important}
     }
+    .recipe-tile {min-width:0;align-self:stretch;isolation:isolate}
+    .recipe-tile::after {z-index:1;pointer-events:none}
+    .recipe-tile .tile-icon,.recipe-tile .tile-title,.recipe-tile .tile-meta {position:relative;z-index:2}
+    .recipe-tile .tile-arrow {z-index:2}
+    .recipe-tile .tile-title {
+      color:var(--ink);
+      opacity:1;
+      white-space:normal;
+      overflow-wrap:break-word;
+      overflow-wrap:anywhere;
+    }
     .recipe-actions {flex-wrap:wrap}
     .stage-position {display:flex;align-items:center;gap:5px;color:var(--green);font-size:14px}
     .stage-position select {min-height:36px;padding:4px 5px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--green);font:inherit}
