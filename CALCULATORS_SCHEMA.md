@@ -21,7 +21,7 @@ Identyfikatory pól, wyników i kolumn mogą mieć do 60 znaków. Zaczynają si�
 
 ## Pola i jednostki
 
-Każde pole ma `id`, `label` i `type`. Wartość początkową opisuje `default`, tekst wyjaśniający `help`, a jednostkę `unit`. Etykieta może mieć do 100 znaków, a pomoc do 400 znaków. Dla liczb można ustawić `min`, `max` i `step`. Minimum i maksimum obowiązują dla wartości domyślnych i wpisywanych. `step` jest dodatnią liczbą lub tekstem `"any"` i służy kontrolce formularza. Ustaw `required: true` dla wartości niezbędnych do obliczenia. Brak danych oznacza `null`. Zero pozostaje wartością liczbową. Formularz przyjmuje przecinek lub kropkę dziesiętną, a w samym JSON liczby mają zapis z kropką.
+Każde pole ma `id`, `label` i `type`. Wartość początkową opisuje `default`, tekst wyjaśniający `help`, a jednostkę `unit`. Etykieta może mieć do 100 znaków, a pomoc do 400 znaków. Dla liczb można ustawić `min`, `max` i `step`. Minimum i maksimum obowiązują dla wartości domyślnych i wpisywanych. `step` jest dodatnią liczbą lub tekstem `"any"`. Liczba wymaga, aby wartość zmieniała się co wskazany krok względem `min` lub zera. Suwak bez podanego zakresu i kroku używa zakresu 0–100 i kroku 1. Ustaw `required: true` dla wartości niezbędnych do obliczenia. Brak danych oznacza `null`. Zero pozostaje wartością liczbową. Formularz przyjmuje przecinek lub kropkę dziesiętną, a w samym JSON liczby mają zapis z kropką.
 
 | Typ | Wartość |
 | --- | --- |

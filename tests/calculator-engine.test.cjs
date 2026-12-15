@@ -104,6 +104,16 @@ test('checks bounds, visibility and blocking conditions',()=>{
   assert.equal(engine.evaluate(config,{method:'0'}).errors.length,0);
 });
 
+test('enforces input steps for counts, decimals and sliders',()=>{
+  const config = make([
+    number('count',{min:1,step:1,default:4}),number('dose',{min:0.1,step:0.1,default:0.3}),
+    {id:'slider',label:'Suwak',type:'range',default:20}
+  ],[result('amount','count*dose'),result('percentage','slider')]);
+  assert.deepEqual(engine.evaluate(config,{dose:'0,3'}).results,{amount:1.2,percentage:20});
+  assert.equal(engine.evaluate(config,{count:'2,5',slider:120}).errors.length,2);
+  assert.throws(()=>engine.validate({...config,fields:[number('count',{min:1,step:1,default:1.5}),...config.fields.slice(1)]}),/domyślna/);
+});
+
 test('rejects unknown references, cycles and arbitrary JavaScript',()=>{
   const safe = make([number('input')],[result('out','input')]);
   for (const formula of ['window.alert(1)','input.constructor','input[0]','input = 3','eval("1")','constructor(1)','__proto__','input; 0','Math.min(1,2)']) {

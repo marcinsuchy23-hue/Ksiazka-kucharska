@@ -357,6 +357,7 @@
           number('quantity','Masa w gramach albo procent piekarski','',undefined,{required:true})
         ]},
       temp('doughTemperatureInput','Docelowa temperatura ciasta'),
+      temp('ambientTemperatureInput','Temperatura otoczenia podczas fermentacji'),
       {id:'fermentationStart',label:'Początek fermentacji',type:'datetime'},
       number('fermentationHours','Planowany czas fermentacji','h',undefined),
       derivedNumber('flourWeightBase','Podstawa proporcji mieszanki',"sum(flours,'blendWeight')"),
@@ -393,6 +394,8 @@
       result('weightedProtein','Białko w całej mące',labAverage('protein'),'%'),
       result('referenceHydration','Hydracja na start według własnych prób',labAverage('reference'),'%',{...forecast,help:referenceNote}),
       result('doughTemperature','Docelowa temperatura ciasta','doughTemperatureInput','°C',{precision:1}),
+      result('ambientTemperature','Temperatura otoczenia','ambientTemperatureInput','°C',{precision:1}),
+      result('fermentationDuration','Planowany czas fermentacji','fermentationHours','h'),
       result('fermentationEnd','Planowany koniec fermentacji',
         whenKnown(['fermentationStart','fermentationHours'],'addHours(fermentationStart,fermentationHours)'),'')
     ],
@@ -411,7 +414,8 @@
         ]},
         {label:'Dodatki',list:'extras',columns:[
           {label:'Dodatek',formula:'coalesce(name,product)'},
-          {label:'Masa',formula:'if(mode == "target", quantity*totalFlour/100, quantity)',unit:'g',precision:2}
+          {label:'Masa',formula:'if(mode == "target", quantity*totalFlour/100, quantity)',unit:'g',precision:2},
+          {label:'Procent piekarski',formula:'if(totalFlour > 0, if(mode == "target", quantity, 100*quantity/totalFlour), null)',unit:'%',precision:2}
         ]}
       ],
       warnings:[
@@ -420,6 +424,7 @@
         {when:'waterBalance < 0',text:'Woda z zaczynów i namaczania przekracza docelową wodę. Zmień hydrację lub ilość zaczynów.',blocking:true},
         {when:'flourMode == "percent" && len(flours) > 0 && abs(flourWeightBase-100) > 0.01',
           text:'Udziały mąk powinny sumować się do 100%.',blocking:true},
+        {when:'totalFlour > 0 && weightedProtein == null',text:'Brakuje zawartości białka dla co najmniej jednej użytej mąki.'},
         {when:'totalFlour > 0 && referenceHydration == null',
           text:'Do hydracji startowej potrzebne są wyniki własnych prób dla wszystkich mąk mających udział w cieście.'}
       ]

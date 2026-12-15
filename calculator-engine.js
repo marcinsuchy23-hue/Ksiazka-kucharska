@@ -181,8 +181,15 @@
       case 'number':
       case 'range': {
         const number = parseNumber(value);
-        return number!==null && (field.min===undefined || number>=field.min) &&
-          (field.max===undefined || number<=field.max) ? number : null;
+        const slider = field.type==='range';
+        const minimum = field.min ?? (slider?0:-Infinity);
+        const maximum = field.max ?? (slider?100:Infinity);
+        if (number===null || number<minimum || number>maximum) return null;
+        const step = field.step ?? (slider?1:'any');
+        if (step==='any') return number;
+        const steps = (number-(field.min??0))/step;
+        const tolerance = Math.min(0.0001,Math.max(1e-9,Math.abs(steps)*Number.EPSILON*4));
+        return Math.abs(steps-Math.round(steps))<=tolerance ? number : null;
       }
       case 'select':
       case 'flour':
@@ -228,6 +235,7 @@
       }
     }
     if (field.min!==undefined && field.max!==undefined && field.min>field.max) fail(`${label}: minimum przekracza maksimum.`);
+    if (field.type==='range' && (field.min??0)>(field.max??100)) fail(`${label}: minimum suwaka przekracza maksimum.`);
     if (field.options!==undefined && !['select','flour','product'].includes(field.type)) fail(`${label}: opcje pasują tylko do pola wyboru.`);
     if (field.type==='select' || field.options!==undefined) {
       const values = new Set();

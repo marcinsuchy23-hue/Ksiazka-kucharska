@@ -12,7 +12,9 @@
   const recipeOnly = new Set(['recipe-hydration-adjust','recipe-portion-adjust']);
   const protectedIds = new Set([...(globalThis.calculatorKitchen?.protectedIds || []),...recipeOnly]);
   const factory = [
-    ...(globalThis.calculatorBaking?.templates || []), ...(globalThis.calculatorKitchen?.templates || []),
+    ...(globalThis.calculatorBaking?.templates || []),
+    ...(globalThis.calculatorBaking?.breadLab ? [globalThis.calculatorBaking.breadLab] : []),
+    ...(globalThis.calculatorKitchen?.templates || []),
     ...(globalThis.calculatorRecipes?.templates || [])
   ];
 
@@ -170,7 +172,7 @@
       const selected = options.some(item=>String(item.value)===String(current));
       return `<select ${key}>${field.required&&selected?'':option('','Wybierz…',selected?current:'',ctx)}${options.map(item=>option(item.value,item.label,current,ctx)).join('')}</select>`;
     }
-    if (field.type==='range') return `<input type="range" ${key} min="${field.min}" max="${field.max}" step="${field.step??1}" value="${text}">`;
+    if (field.type==='range') return `<input type="range" ${key} min="${field.min??0}" max="${field.max??100}" step="${field.step??1}" value="${text}">`;
     const type = field.type==='datetime' ? 'datetime-local' : ['date','time'].includes(field.type) ? field.type : 'text';
     return `<input type="${type}" ${key} ${field.type==='number'?'inputmode="decimal" class="calculator-input-number"':''}
       ${field.type==='time'||field.type==='datetime'?'step="1"':''} value="${text}" autocomplete="off">`;

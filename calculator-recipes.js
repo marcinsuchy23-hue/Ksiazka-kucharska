@@ -11,10 +11,12 @@
   const additions = [
     ['saltMass','Sól'],['yeastMass','Drożdże'],['oilMass','Olej lub oliwa'],['sugarMass','Cukier']
   ];
+  const prefermentName = /^(?:zakwas\p{L}*|zaczyn\p{L}*|preferment\p{L}*|big[aięą]|poolish|levain)(?=$|[\s),.:;])/iu;
+  const prefermentMention = /(?:^|[\s(])(?:zakwas\p{L}*|zaczyn\p{L}*|preferment\p{L}*|big[aięą]|poolish|levain)(?=$|[\s),.:;])/iu;
   const scaledNumber = new Intl.NumberFormat('pl',{useGrouping:false,maximumFractionDigits:6});
 
   function recipeTemplate(id,name,description,fields,results,warnings=[]) {
-    return {version:1,id,name,description,category:'bread',fields,results,warnings};
+    return {version:1,id,name,description,category:id===PORTIONS?'cooking':'bread',fields,results,warnings};
   }
 
   const templates = [
@@ -22,7 +24,7 @@
       'Ilości składników zmienią się w tej samej proporcji. Przeliczenie obejmuje także ilości zapisane jako zakres.',
       [
         {id:'sourceServings',label:'Porcje w przepisie',type:'number',min:1,max:100,hidden:true},
-        {id:'targetServings',label:'Potrzebna liczba porcji',type:'number',min:1,max:100,step:1,required:true}
+        {id:'targetServings',label:'Potrzebna liczba porcji',type:'number',min:1,max:100,required:true}
       ],
       [
         {id:'originalServings',label:'Porcje w przepisie',formula:'sourceServings',precision:0},
@@ -33,22 +35,22 @@
         {when:'targetServings != null && targetServings != floor(targetServings)',text:'Podaj całkowitą liczbę porcji.',blocking:true}]
     ),
     recipeTemplate(HYDRATION,'Zmiana hydracji w recepturze',
-      'Kalkulator rozdzieli nową ilość wody proporcjonalnie pomiędzy etapy. Uwzględnia masę mąki, wody i lodu.',
+      'Kalkulator zmienia ważoną wodę w cieście, uwzględniając mąkę i wodę rozpisanych zaczynów. Gdy etapy są połączone, zmienia wodę w ostatnim etapie, w którym dolano ją do ciasta. Lód i woda z zaczynów mają stałą masę.',
       [
         {id:'knownFlour',label:'Rozpoznana mąka',type:'number',min:0.01,hidden:true},
         {id:'knownWater',label:'Rozpoznana woda bez lodu',type:'number',min:0.01,hidden:true},
-        {id:'fixedWater',label:'Woda w lodzie',type:'number',min:0,hidden:true},
+        {id:'fixedWater',label:'Woda o stałej masie',type:'number',min:0,hidden:true},
         {id:'targetHydration',label:'Docelowa hydracja',type:'number',unit:'%',min:0,max:250,required:true}
       ],
       [
         {id:'totalFlour',label:'Mąka w przepisie',formula:'knownFlour',unit:'g',precision:2},
         {id:'currentHydration',label:'Hydracja w przepisie',formula:'if(knownFlour > 0, 100*(knownWater+fixedWater)/knownFlour, null)',unit:'%',precision:2},
-        {id:'totalWater',label:'Woda i lód po zmianie',formula:'knownFlour*targetHydration/100',unit:'g',precision:2},
+        {id:'totalWater',label:'Cała woda po zmianie',formula:'knownFlour*targetHydration/100',unit:'g',precision:2},
         {id:'liquidTarget',label:'Woda do dolania',formula:'if(totalWater >= fixedWater, totalWater-fixedWater, null)',unit:'g',precision:2},
         {id:'difference',label:'Zmiana masy wody',formula:'liquidTarget-knownWater',unit:'g',precision:2}
       ],
       [{when:'knownFlour == null || knownWater == null || fixedWater == null',text:'Otwórz kalkulator z receptury zawierającej mąkę i wodę.',blocking:true},
-        {when:'totalWater != null && totalWater < fixedWater',text:'Docelowa masa wody jest mniejsza niż masa lodu w przepisie.',blocking:true}]
+        {when:'totalWater != null && totalWater < fixedWater',text:'Docelowa masa wody jest mniejsza niż ilość związana w lodzie, zakwasie lub przenoszonych etapach.',blocking:true}]
     )
   ];
 
@@ -64,33 +66,62 @@
     return Number.isInteger(servings) && servings>=1 && servings<=100 ? servings : 4;
   }
 
+  function exactMass(item,ctx) {
+    const quantity = ctx.readQuantity(item.amount);
+    return quantity && !ctx.readQuantityRange(item.amount) && ctx.massUnit(quantity.tail)
+      ? quantity.value*ctx.massUnit(quantity.tail) : null;
+  }
+
+  function hasKnownPreferment(stage,ctx) {
+    const items = stage.ingredients || [];
+    const rows = items.filter(item=>prefermentName.test((item.name||'').trim()));
+    const parts = [stage.starterFlourGrams,stage.starterWaterGrams].map(value=>Number(value??0));
+    if (parts.some(value=>!Number.isFinite(value)||value<0) || items.some(item=>
+      !rows.includes(item) && prefermentMention.test(item.name||''))) return false;
+    const total = parts[0]+parts[1];
+    if (!rows.length) return total===0;
+    if (rows.length!==1 || parts[0]<=0 || stage.starterWaterGrams==null) return false;
+    const mass = exactMass(rows[0],ctx);
+    return mass!==null && Math.abs(mass-total)<=0.01;
+  }
+
   function hydrationPlan(recipe,ctx) {
     const sections = recipe.sections || [];
-    const preferment = /(?:^|[\s(])(?:zakwas\p{L}*|zaczyn\p{L}*|preferment\p{L}*|big[aię]|poolish|levain)(?=$|[\s),.:;])/iu;
-    const ambiguous = sections.some(stage=>stage.continuesPreviousStage || stage.continuedStages?.length ||
-      Number(stage.starterFlourGrams)>0 || Number(stage.starterWaterGrams)>0 ||
-      preferment.test(stage.name||'') ||
-      stage.ingredients?.some(item=>item.recipeLink || item.tableLink || preferment.test(item.name||'')));
-    if (ambiguous) return {error:'Przy zaczynie, powiązanym składniku lub kontynuacji etapu użyj osobnego kalkulatora hydracji i wpisz masy mąki oraz wody.'};
+    const previousStages = sections.map((stage,index)=>ctx.continuedStageIndices(stage,index));
+    const used = previousStages.flat();
+    const upstream = new Set(used);
+    if (upstream.size!==used.length) return {error:'Ten sam etap jest używany w kilku częściach. Rozpisz ciasto w osobnym kalkulatorze hydracji.'};
+    if (sections.some((stage,index)=>stage.ingredients?.some(item=>item.recipeLink || item.tableLink) ||
+      !hasKnownPreferment(stage,ctx) || (sections.length>1 && !upstream.has(index) && prefermentName.test((stage.name||'').trim())))) {
+      return {error:'Podaj masę mąki i wody w użytym zakwasie. Jeśli zaczyn jest osobnym etapem, połącz go z ciastem przez kontynuację etapu. Przy powiązanych składnikach użyj osobnego kalkulatora hydracji.'};
+    }
 
-    let flour = 0, water = 0, liquid = 0;
-    const waterRows = [];
+    let flour = 0, water = 0;
+    const waterAdditions = [];
+    const doughStages = [];
     for (const [sectionIndex,stage] of sections.entries()) {
       const ingredients = stage.ingredients || [];
       const own = ctx.readBakerAmounts(stage,ingredients.map(item=>item.amount),1);
       if (own.missing) return {error:'Podaj dokładne masy mąki, wody i lodu. Zakresy ilości i miary domowe wymagają wcześniejszego przeliczenia.'};
+      doughStages[sectionIndex] = own.flour>0 || own.water>0 || previousStages[sectionIndex].some(index=>doughStages[index]);
       flour += own.flour;
       water += own.water;
       for (const [ingredientIndex,item] of ingredients.entries()) {
-        if (!ctx.waterIngredient(item.name)) continue;
-        const bounds = ctx.massInGrams(item.amount,item.name);
-        if (!bounds || bounds[0]!==bounds[1]) return {error:'Każda pozycja wody musi mieć dokładną ilość w gramach lub mililitrach.'};
-        if (bounds[0]>0) {
-          liquid += bounds[0];
-          waterRows.push({sectionIndex,ingredientIndex,mass:bounds[0]});
+        const isWater = ctx.waterIngredient(item.name);
+        if (!isWater && !/^(lód|lod|lodu)(?=\s|$)/iu.test((item.name||'').trim())) continue;
+        const mass = exactMass(item,ctx);
+        if (mass===null) return {error:'Wpisz dokładną masę wody i lodu w gramach lub kilogramach.'};
+        if (isWater && mass>0 && !prefermentName.test((stage.name||'').trim())) {
+          waterAdditions.push({sectionIndex,ingredientIndex,mass});
         }
       }
     }
+    if (used.length && doughStages.filter((hasDough,index)=>hasDough && !upstream.has(index)).length!==1) {
+      return {error:'Przepis zawiera kilka niezależnych części ciasta. Rozpisz każdą część w osobnym kalkulatorze hydracji.'};
+    }
+    const lastAddition = waterAdditions.at(-1)?.sectionIndex;
+    const waterRows = used.length ? waterAdditions.filter(row=>row.sectionIndex===lastAddition) : waterAdditions;
+    const liquid = waterRows.reduce((total,row)=>total+row.mass,0);
     if (!Number.isFinite(flour) || !Number.isFinite(water) || !Number.isFinite(liquid) || flour<=0 || liquid<=0 || water<liquid-1e-8) {
       return {error:'Zmiana hydracji wymaga rozpoznanej mąki i wody z dokładnie podaną ilością.'};
     }
@@ -188,6 +219,11 @@
         ...(tables[2]||[]).map(([name,grams])=>ingredient(name||'Dodatek',grams))
       ],sections.map((_,index)=>index)));
       if (values.mode==='target') servings = values.loafCount;
+      remarks = [
+        ['Docelowa temperatura ciasta',r.doughTemperature,'°C'],
+        ['Temperatura otoczenia',r.ambientTemperature,'°C'],
+        ['Planowany czas fermentacji',r.fermentationDuration,'h']
+      ].filter(([,value])=>Number.isFinite(value)).map(([label,value,unit])=>`${label}: ${scaledNumber.format(value)} ${unit}`).join('\n');
     } else if (id==='pizza-biga' || id==='pizza-poolish') {
       if (r.prefermentMass>0) sections.push(prefermentStage(config.name,r.prefermentFlour,r.prefermentWater,r.prefermentYeast));
       sections.push(stage('Ciasto właściwe',[ingredient('Mąka',r.addedFlour),ingredient('Woda',r.addedWater),...seasoning],sections.map((_,index)=>index)));
@@ -211,7 +247,7 @@
       if (id==='pizza-dough') servings = r.ballCount;
     }
     if (servings>100) {
-      remarks = `Wyliczona partia obejmuje ${scaledNumber.format(servings)} ${id==='pizza-dough'?'kulek':'bochenków'}. W przepisie cała partia jest jedną porcją.`;
+      remarks = [remarks,`Wyliczona partia obejmuje ${scaledNumber.format(servings)} ${id==='pizza-dough'?'kulek':'bochenków'}. W przepisie cała partia jest jedną porcją.`].filter(Boolean).join('\n');
       servings = 1;
     }
     return {name:config.name,servings:Number.isInteger(servings)&&servings>0?servings:1,
