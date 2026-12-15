@@ -199,6 +199,7 @@
       overscroll-behavior:contain;
     }
   </style>
+  <link rel="stylesheet" href="./calculator-ui.css?v=121">
 </head>
 <body>
 <div class="shell">
@@ -235,8 +236,16 @@
 </aside>
 <div id="overlay-root"></div><div id="toast-root"></div>
 <script src="./recipe-link-import.js?v=104"></script>
-<script src="./cookbook-storage.js?v=114"></script>
+<script src="./cookbook-storage.js?v=121"></script>
 <script src="./chatgpt-recipe-import.js?v=113"></script>
+<script src="./calculator-engine.js?v=121"></script>
+<script src="./calculator-baking.js?v=121"></script>
+<script src="./calculator-kitchen.js?v=121"></script>
+<script src="./calculator-databases.js?v=121"></script>
+<script src="./calculator-lab.js?v=121"></script>
+<script src="./calculator-ai.js?v=121"></script>
+<script src="./calculator-recipes.js?v=121"></script>
+<script src="./calculator-ui.js?v=121"></script>
 <script>
 (async()=>{
   const KEY='domowa-kuchnia-v1';
@@ -285,6 +294,71 @@
     document.querySelector('#storage-warning').hidden = true;
   }
 
+  async function updateCalculatorData(change) {
+    const previous = state.calculators;
+    if (previous?.version!==undefined && previous.version!==1) {
+      toast('Dane kalkulatorów wymagają nowszej wersji aplikacji.');
+      return false;
+    }
+    try {
+      const current = calculatorUI.data(previous);
+      const calculators = typeof change==='function' ? change(current) : change;
+      await cookbookStorage.photos.prepare(calculators);
+      if (state.calculators!==previous) throw new Error('Dane kalkulatorów zmieniły się podczas zapisu.');
+      const next = {...state,calculators};
+      save(next);
+      state = next;
+      return true;
+    } catch (error) {
+      toast(error.name==='CookbookConflictError' ? error.message : 'Nie udało się zapisać danych kalkulatorów.');
+      return false;
+    }
+  }
+
+  function calculatorContext() {
+    return {
+      main, navigate, render, showForm, closeForm, toast, esc, id, card, crumb, searchText, downloadFile,
+      data:()=>calculatorUI.data(state.calculators), cookbook:()=>state, update:updateCalculatorData,
+      readPhoto:compressRecipePhoto, formatNumber:(value,digits=2)=>Number(value).toLocaleString('pl',{maximumFractionDigits:digits}),
+      readQuantity, readQuantityRange, readBakerAmounts, massInGrams, scaleAmount, waterIngredient,
+      recipeForm, applyCalculatedRecipe
+    };
+  }
+
+  async function enableCalculators() {
+    if (!(await updateCalculatorData(data=>({...data,enabled:true})))) return;
+    closeForm();
+    navigate('calculators');
+  }
+
+  function calculatorsEnabled() {
+    return state.calculators?.version===1 && state.calculators.enabled===true;
+  }
+
+  function applyCalculatedRecipe(entry,revised,calculatorName) {
+    if (!calculatorsEnabled()) return false;
+    const {book,category,recipe} = entry;
+    if (recipeBy(bookBy(book.id),catBy(bookBy(book.id),category.id),recipe.id)!==recipe) {
+      toast('Przepis się zmienił. Otwórz aktualną recepturę w kalkulatorze.');
+      return false;
+    }
+    const books = state.books.map(item=>item.id!==book.id ? item : {...item,categories:item.categories.map(dept=>
+      dept.id!==category.id ? dept : {...dept,recipes:dept.recipes.map(original=>original.id===recipe.id ? revised : original)})});
+    const calculators = calculatorUI.data(state.calculators);
+    const recipeChanges = [{id:id(),recipeId:recipe.id,date:new Date().toISOString(),calculatorName,before:recipe},...calculators.recipeChanges];
+    const next = {...state,books,calculators:{...calculators,recipeChanges}};
+    try {
+      save(next);
+      state = next;
+      navigate(`recipe:${book.id}:${category.id}:${recipe.id}`);
+      toast('Przepis zaktualizowany. Oryginał jest w historii zmian.');
+      return true;
+    } catch (error) {
+      toast(error.name==='CookbookConflictError' ? error.message : 'Nie udało się zapisać przeliczonego przepisu.');
+      return false;
+    }
+  }
+
   window.addEventListener('storage',event=>{
     if (event.storageArea===localStorage && (event.key===KEY || event.key===null) &&
         localStorage.getItem(KEY)!==savedCookbook) warnAboutNewerCookbook();
@@ -302,6 +376,10 @@
   function tileStyleFields(item={}){const size=[22,26,30,34].includes(Number(item?.tileTitleSize))?Number(item.tileTitleSize):26,weight=[400,500,600,700,800].includes(Number(item?.tileTitleWeight))?Number(item.tileTitleWeight):700;return '<div class="field-row"><div class="field"><label>Wielkość nazwy na kafelku</label><select name="tileTitleSize"><option value="22" '+(size===22?'selected':'')+'>Mała</option><option value="26" '+(size===26?'selected':'')+'>Średnia</option><option value="30" '+(size===30?'selected':'')+'>Duża</option><option value="34" '+(size===34?'selected':'')+'>Bardzo duża</option></select></div><div class="field"><label>Grubość czcionki</label><select name="tileTitleWeight"><option value="400" '+(weight===400?'selected':'')+'>Zwykła</option><option value="500" '+(weight===500?'selected':'')+'>Lekko pogrubiona</option><option value="600" '+(weight===600?'selected':'')+'>Średnia</option><option value="700" '+(weight===700?'selected':'')+'>Pogrubiona</option><option value="800" '+(weight===800?'selected':'')+'>Bardzo pogrubiona</option></select></div></div>'}
   function render(){
     if (appleTouchDevice && isInlineEditor(document.activeElement)) document.activeElement.blur();
+    if(route.type.startsWith('calculator')) {
+      if (calculatorsEnabled()) return calculatorUI.render(route,calculatorContext());
+      route={type:'home'};
+    }
     if(route.type==='home')return renderHome();
     if(route.type==='prep-index')return renderPrepIndex();
     if(route.type==='custom-table')return renderCustomTable(state.tables.find(table=>table.id===route.id));
@@ -314,7 +392,8 @@
     const books=state.books;
     const prepTile=state.prepTile;
     const showPrep=hasPrepTile();
-    const hasTiles=showPrep || books.length || state.tables.length;
+    const showCalculators=calculatorsEnabled();
+    const hasTiles=showPrep || showCalculators || books.length || state.tables.length;
     main.innerHTML=`<section class="page-head"><div><div class="eyebrow">Twoje domowe zbiory</div><h1 class="heading">Smaki, do których<br>chce się wracać.</h1><p class="subheading">Wszystkie Twoje przepisy w jednym, przytulnym miejscu.</p></div><button type="button" class="primary-button" data-action="add-home-item">＋ Dodaj</button></section>
       <div class="toolbar"><input id="home-recipe-search" class="search" type="search"
         aria-label="Szukaj przepisu we wszystkich książkach" placeholder="Szukaj przepisu we wszystkich książkach"
@@ -328,6 +407,8 @@
     const input = main.querySelector('#home-recipe-search');
     const results = main.querySelector('#home-recipe-results');
     const bookList = main.querySelector('#home-books');
+    if (showCalculators) bookList.querySelector('.grid').insertAdjacentHTML('beforeend',
+      `<div class="tile-edit-wrap">${card('Kalkulatory','Narzędzia kulinarne i piekarskie','🧮',colors[3],'calculators')}</div>`);
     const homePager = recipePager(results);
     function refreshResults() {
       const query = searchText(homeSearch);
@@ -423,7 +504,7 @@
     main.innerHTML=`<div class="recipe-screen" id="recipe-zoom-area">${crumb([{label:'Moja kuchnia',route:'home'},{label:b.name,route:`book:${b.id}`},{label:c.name,route:`category:${b.id}:${c.id}`},{label:r.name}])}${viewZoomControls('Widok przepisu','<button type="button" class="quiet-button" id="recipe-print">Zapisz / drukuj PDF</button>')}<article class="recipe-view"><header class="recipe-cover">${r.photo?`<img class="recipe-photo" src="${esc(r.photo)}" alt="Zdjęcie przepisu">`:''}<div class="eyebrow">${esc(c.name)} · ${esc(b.name)}</div><h1 class="heading">${esc(r.name)}</h1>${r.description?`<p class="recipe-description">${esc(r.description)}</p>`:''}${recipeSourceMarkup(r.sourceUrl)}</header><section class="portion-control" aria-label="Przeliczanie przepisu"><div class="calc-field"><label for="scale-scope">Przelicz</label><select id="scale-scope"><option value="all">Cały przepis</option>${r.sections.map((s,i)=>`<option value="${i}">Tylko: ${esc(s.name||`Etap ${i+1}`)}</option>`).join('')}</select></div><div class="calc-field"><label for="scale-mode">Według</label><select id="scale-mode"><option value="portions">Liczby porcji</option><option value="ingredient">Ilości składnika</option><option value="mass">Docelowej masy</option>${r.showPansAndMixer!==false?'<option value="pans">Liczby foremek</option>':''}</select></div><div class="calc-field portion-field" id="portion-setting"><label for="portion-count">Porcje</label><input id="portion-count" type="number" min="1" max="100" step="1" value="${base}"></div><div id="ingredient-setting" class="calc-field" hidden><label for="scale-ingredient">Składnik</label><select id="scale-ingredient"></select></div><div id="target-setting" class="calc-field" hidden><label for="scale-target">Nowa ilość</label><input id="scale-target" type="text" placeholder="np. 300 g"></div><div class="calc-field" id="fixed-goal-setting" hidden><label for="fixed-goal">Cel dla etapu</label><select id="fixed-goal">
       <option value="">Przelicz proporcjonalnie</option><option value="mass">Zachowaj składnik i dopasuj masę</option>
       ${r.showPansAndMixer!==false?'<option value="pans">Zachowaj składnik i dopasuj foremki</option>':''}
-    </select></div><div class="calc-field" id="target-mass-setting" hidden><label for="target-mass">Docelowa masa etapu (g)</label><input id="target-mass" type="number" min="1" inputmode="decimal"></div><div class="calc-field" id="pan-count-setting" hidden><label for="pan-count">Liczba foremek</label><input id="pan-count" type="number" min="1" step="1" inputmode="numeric"></div><details class="baking-settings" ${r.showPansAndMixer===false?'hidden':''}><summary>Foremki i limit robota</summary><div class="baking-fields"><div class="calc-field"><label for="pan-mass">Ciasto na foremkę (g)</label><input id="pan-mass" type="number" min="1" inputmode="decimal"></div><div class="calc-field"><label for="mixer-limit">Limit masy ciasta robota (g)</label><input id="mixer-limit" type="number" min="1" inputmode="decimal"></div></div></details><p id="baking-summary" class="calc-note" aria-live="polite" hidden></p><p id="scale-note" class="calc-note">Wybierz, czy przeliczać cały przepis, czy tylko jeden etap.</p></section><div class="top-actions recipe-actions" style="justify-content:flex-end;margin:0 0 14px">${r.sections.length ? `<button type="button" class="quiet-button" data-action="cook-recipe:${b.id}:${c.id}:${r.id}">Tryb gotowania</button>` : ''}<button class="quiet-button" data-action="edit-recipe:${b.id}:${c.id}:${r.id}">Edytuj przepis</button><button type="button" class="quiet-button" data-action="copy-recipe:${b.id}:${c.id}:${r.id}">Skopiuj przepis</button><button class="danger-button" data-action="delete-recipe:${b.id}:${c.id}:${r.id}">Usuń</button></div>${r.sections.map((s,i)=>`<section class="recipe-section" data-scale-section="${i}"><h2>${esc(s.name||`Etap ${i+1}`)}</h2>${stageContinuationMarkup(r.sections,i)}${s.description?`<p class="section-description">${esc(s.description)}</p>`:''}${s.ingredients?.length?`<div class="label">Składniki</div><ul class="ingredient-list">${s.ingredients.map((x,j)=>`<li><span class="amount" data-base-amount="${esc(x.amount||'')}" data-scale-section="${i}" data-scale-item="${i}:${j}">${esc(x.amount||'')}</span><span>${esc(x.name||'')}${linkedIngredientButton(x)}${r.bakerPercentages?`<small class="baker-percent" data-baker-percent hidden></small>`:''}</span></li>`).join('')}</ul>`:''}${s.instructions?`<div class="label" style="margin-bottom:8px">Jak przygotować</div><p class="instructions">${esc(s.instructions)}</p>`:''}${stagePhotosMarkup(s)}${r.bakerPercentages?`<p class="baker-summary" data-baker-summary hidden></p>`:''}<p class="stage-mass" data-stage-mass hidden></p></section>`).join('')}${r.remarks?`<section class="recipe-section"><h2>Uwagi</h2><p class="instructions">${esc(r.remarks)}</p></section>`:''}<div class="bake-journal-button"><button type="button" class="quiet-button" data-action="journal-recipe:${b.id}:${c.id}:${r.id}">Dziennik wypieków</button></div></article></div>`;
+    </select></div><div class="calc-field" id="target-mass-setting" hidden><label for="target-mass">Docelowa masa etapu (g)</label><input id="target-mass" type="number" min="1" inputmode="decimal"></div><div class="calc-field" id="pan-count-setting" hidden><label for="pan-count">Liczba foremek</label><input id="pan-count" type="number" min="1" step="1" inputmode="numeric"></div><details class="baking-settings" ${r.showPansAndMixer===false?'hidden':''}><summary>Foremki i limit robota</summary><div class="baking-fields"><div class="calc-field"><label for="pan-mass">Ciasto na foremkę (g)</label><input id="pan-mass" type="number" min="1" inputmode="decimal"></div><div class="calc-field"><label for="mixer-limit">Limit masy ciasta robota (g)</label><input id="mixer-limit" type="number" min="1" inputmode="decimal"></div></div></details><p id="baking-summary" class="calc-note" aria-live="polite" hidden></p><p id="scale-note" class="calc-note">Wybierz, czy przeliczać cały przepis, czy tylko jeden etap.</p></section><div class="top-actions recipe-actions" style="justify-content:flex-end;margin:0 0 14px">${r.sections.length ? `<button type="button" class="quiet-button" data-action="cook-recipe:${b.id}:${c.id}:${r.id}">Tryb gotowania</button>` : ''}<button class="quiet-button" data-action="edit-recipe:${b.id}:${c.id}:${r.id}">Edytuj przepis</button><button type="button" class="quiet-button" data-action="copy-recipe:${b.id}:${c.id}:${r.id}">Skopiuj przepis</button>${calculatorsEnabled()?`<button type="button" class="quiet-button" data-action="recipe-calculator:${b.id}:${c.id}:${r.id}">Kalkulatory</button>`:''}<button class="danger-button" data-action="delete-recipe:${b.id}:${c.id}:${r.id}">Usuń</button></div>${r.sections.map((s,i)=>`<section class="recipe-section" data-scale-section="${i}"><h2>${esc(s.name||`Etap ${i+1}`)}</h2>${stageContinuationMarkup(r.sections,i)}${s.description?`<p class="section-description">${esc(s.description)}</p>`:''}${s.ingredients?.length?`<div class="label">Składniki</div><ul class="ingredient-list">${s.ingredients.map((x,j)=>`<li><span class="amount" data-base-amount="${esc(x.amount||'')}" data-scale-section="${i}" data-scale-item="${i}:${j}">${esc(x.amount||'')}</span><span>${esc(x.name||'')}${linkedIngredientButton(x)}${r.bakerPercentages?`<small class="baker-percent" data-baker-percent hidden></small>`:''}</span></li>`).join('')}</ul>`:''}${s.instructions?`<div class="label" style="margin-bottom:8px">Jak przygotować</div><p class="instructions">${esc(s.instructions)}</p>`:''}${stagePhotosMarkup(s)}${r.bakerPercentages?`<p class="baker-summary" data-baker-summary hidden></p>`:''}<p class="stage-mass" data-stage-mass hidden></p></section>`).join('')}${r.remarks?`<section class="recipe-section"><h2>Uwagi</h2><p class="instructions">${esc(r.remarks)}</p></section>`:''}<div class="bake-journal-button"><button type="button" class="quiet-button" data-action="journal-recipe:${b.id}:${c.id}:${r.id}">Dziennik wypieków</button></div></article></div>`;
     setupRecipeScaling(r,base,scaleable);
     bindViewZoom(r.viewZoom,zoom=>saveViewZoom(r,zoom));
     main.querySelector('#recipe-print').addEventListener('click',()=>window.print());
@@ -1533,6 +1614,8 @@
     const [type,book,category,recipe] = value.split(':');
     let next;
     if (type==='home' || type==='prep-index') next={type};
+    else if (['calculators','calculator-flours','calculator-products'].includes(type)) next={type};
+    else if (['calculator','calculator-category','calculator-history','calculator-lab'].includes(type)) next={type,id:book,session:category};
     else if (type==='prep-entry' || type==='custom-table') next={type,id:book};
     else if (type==='book') next={type,book};
     else if (type==='category') next={type,book,category};
@@ -3085,6 +3168,7 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
       <button type="button" class="quiet-button" data-action="new-book">Książka kucharska</button>
       <button type="button" class="primary-button" data-action="choose-table-template">Własna tabela</button>
       ${hasPrepTile()?'':'<button type="button" class="quiet-button" data-action="edit-prep-tile">Kafelek Prep sous-vide</button>'}
+      ${calculatorsEnabled()?'':'<button type="button" class="quiet-button" data-action="enable-calculators">Włącz dział Kalkulatory</button>'}
     </div>`);
   }
 
@@ -3324,6 +3408,9 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
   }
 
   document.addEventListener('click',e=>{const cr=e.target.closest('[data-route]');if(cr){navigate(cr.dataset.route);return}const a=e.target.closest('[data-action]');if(!a)return;const [act,...p]=a.dataset.action.split(':');
+    if (act==='calculators') return navigate('calculators');
+    if (act==='enable-calculators') return enableCalculators();
+    if (act==='recipe-calculator' && calculatorsEnabled()) return calculatorRecipes.open(p,calculatorContext());
     if(act==='book')return navigate(`book:${p[0]}`);if(act==='category')return navigate(`category:${p[0]}:${p[1]}`);if(act==='recipe')return navigate(`recipe:${p[0]}:${p[1]}:${p[2]}`);
     if (act==='add-home-item') return addHomeItem();
     if (act==='choose-table-template') return chooseTableTemplate();
@@ -3722,7 +3809,8 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
       let olderSnapshot, snapshot, snapshotWritten = false;
       try {
         const baseline = savedCookbook;
-        await cookbookStorage.photos.prepare(data);
+        const restored = data.calculators===undefined && state.calculators!==undefined ? {...data,calculators:state.calculators} : data;
+        await cookbookStorage.photos.prepare(restored);
         if (baseline!==savedCookbook) throw new Error('Zmieniono książkę podczas importu.');
         snapshot = {contents:savedCookbook??JSON.stringify(state),canUndo:!damagedCookbook};
         olderSnapshot = await cookbookStorage.restoreSnapshot('read');
@@ -3730,7 +3818,8 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
         await cookbookStorage.restoreSnapshot('write',snapshot);
         snapshotWritten = true;
         if (!button.isConnected || baseline!==savedCookbook) throw new Error('Odtwarzanie zostało anulowane.');
-        save(data,{allowReplacement:true});
+        save(restored,{allowReplacement:true});
+        state = restored;
       } catch {
         if (snapshotWritten) await cookbookStorage.restoreSnapshot('write',olderSnapshot).catch(()=>{});
         const message = document.querySelector('#backup-import-status');
@@ -3742,7 +3831,6 @@ Nie twórz plików do pobrania, linków importujących ani przekierowań.`;
       } finally {
         button.disabled = false;
       }
-      state = data;
       recoverySnapshot = snapshot;
       closeForm();
       navigate('home');

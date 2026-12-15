@@ -167,7 +167,8 @@
     });
     const prepTile = data.prepTile===undefined ? {} : record(data.prepTile);
     checkTextFields(prepTile,['name','photo']);
-    return {books,prepEntries,prepTile,tables:list(data.tables,true).map(table=>checkedTable(table,tableIds))};
+    return {books,prepEntries,prepTile,tables:list(data.tables,true).map(table=>checkedTable(table,tableIds)),
+      ...(data.calculators!==undefined?{calculators:data.calculators}:{})};
   }
 
   function recipeEntries(cookbook) {

@@ -1,11 +1,14 @@
-const CACHE = 'moja-kuchnia-v120';
+const CACHE = 'moja-kuchnia-v121';
 const OCR_CACHE = 'moja-kuchnia-ocr-v1';
 const path = file => new URL(file,self.registration.scope).href;
 const INDEX = path('index.html');
 const SHELL = new Set([
   INDEX, path('manifest.webmanifest'), path('icon.svg'), path('icon-192.png'),
   path('icon-512.png'), path('apple-touch-icon.png'), path('recipe-link-import.js?v=104'),
-  path('cookbook-storage.js?v=114'), path('chatgpt-recipe-import.js?v=113'), path('cookbook-pdf.js?v=118'),
+  path('cookbook-storage.js?v=121'), path('chatgpt-recipe-import.js?v=113'), path('cookbook-pdf.js?v=118'),
+  path('calculator-engine.js?v=121'), path('calculator-baking.js?v=121'), path('calculator-kitchen.js?v=121'),
+  path('calculator-databases.js?v=121'), path('calculator-lab.js?v=121'), path('calculator-ai.js?v=121'),
+  path('calculator-recipes.js?v=121'), path('calculator-ui.js?v=121'), path('calculator-ui.css?v=121'),
   path('vendor/jspdf.umd.min.js?v=4.2.1'), path('vendor/NotoSans-Regular.ttf'), path('vendor/NotoSans-Bold.ttf')
 ]);
 const OCR = new Set([
