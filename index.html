@@ -178,6 +178,8 @@
     .backup-button {display:inline-flex;align-items:center;gap:7px}
     .backup-icon {width:17px;height:17px;flex:none}
     #export-pdf-button .backup-icon {width:20px;height:20px}
+    .recipe-wake-button[aria-pressed="true"] {background:var(--green);color:white}
+    .recipe-wake-button[aria-pressed="true"]::after {content:' ✓'}
     .pdf-dialog .dialog-head>div {min-width:0}
     .pdf-dialog .dialog-intro {overflow-wrap:anywhere}
     @media (max-width:380px) {
@@ -303,7 +305,94 @@
   function card(title,meta,icon,tint,action,cls='',photo='',tileStyle={}){const size=[22,26,30,34].includes(Number(tileStyle.size))?Number(tileStyle.size):26,weight=[400,500,600,700,800].includes(Number(tileStyle.weight))?Number(tileStyle.weight):700;return `<button class="tile ${cls}${photo?' has-photo':''}" data-action="${action}" style="--tint:${tint};--tile-title-size:${size}px;--tile-title-weight:${weight}">${photo?`<img class="tile-photo" src="${esc(photo)}" loading="lazy" decoding="async" alt="">`:''}<span class="tile-arrow">↗</span>${photo?'':`<span class="tile-icon">${icon}</span>`}<span class="tile-title">${esc(title)}</span><span class="tile-meta">${esc(meta)}</span></button>`}
   function empty(title,body,button,action){return `<div class="empty"><div class="empty-icon">🥄</div><h2>${title}</h2><p>${body}</p><button class="primary-button" data-action="${action}">${button}</button></div>`}
   function tileStyleFields(item={}){const size=[22,26,30,34].includes(Number(item?.tileTitleSize))?Number(item.tileTitleSize):26,weight=[400,500,600,700,800].includes(Number(item?.tileTitleWeight))?Number(item.tileTitleWeight):700;return '<div class="field-row"><div class="field"><label>Wielkość nazwy na kafelku</label><select name="tileTitleSize"><option value="22" '+(size===22?'selected':'')+'>Mała</option><option value="26" '+(size===26?'selected':'')+'>Średnia</option><option value="30" '+(size===30?'selected':'')+'>Duża</option><option value="34" '+(size===34?'selected':'')+'>Bardzo duża</option></select></div><div class="field"><label>Grubość czcionki</label><select name="tileTitleWeight"><option value="400" '+(weight===400?'selected':'')+'>Zwykła</option><option value="500" '+(weight===500?'selected':'')+'>Lekko pogrubiona</option><option value="600" '+(weight===600?'selected':'')+'>Średnia</option><option value="700" '+(weight===700?'selected':'')+'>Pogrubiona</option><option value="800" '+(weight===800?'selected':'')+'>Bardzo pogrubiona</option></select></div></div>'}
+  const recipeWakeButton = '<button type="button" class="quiet-button recipe-wake-button" data-recipe-wake aria-pressed="false">Nie wygaszaj ekranu</button>';
+  const recipeWakeLock = (()=>{
+    let recipeKey = null;
+    let enabled = false;
+    let pending = null;
+    let lock = null;
+
+    function updateButtons() {
+      for (const button of document.querySelectorAll('[data-recipe-wake]')) {
+        button.setAttribute('aria-pressed',String(Boolean(lock && !lock.released)));
+        if (pending) button.setAttribute('aria-busy','true');
+        else button.removeAttribute('aria-busy');
+      }
+    }
+
+    function release() {
+      pending = null;
+      const current = lock;
+      lock = null;
+      if (current && !current.released) void current.release().catch(()=>{});
+      updateButtons();
+    }
+
+    async function acquire() {
+      if (!enabled || document.hidden || pending || lock) return;
+      const request = {};
+      pending = request;
+      updateButtons();
+      try {
+        const acquired = await navigator.wakeLock.request('screen');
+        if (pending!==request || document.hidden) {
+          if (!acquired.released) await acquired.release();
+          return;
+        }
+        if (acquired.released) throw new Error('Zwolniona blokada ekranu.');
+        lock = acquired;
+        lock.addEventListener('release',()=>{
+          if (lock!==acquired) return;
+          lock = null;
+          if (!document.hidden) {
+            enabled = false;
+            toast('Telefon zwolnił blokadę wygaszania ekranu.');
+          }
+          updateButtons();
+        },{once:true});
+      } catch {
+        if (pending===request && !document.hidden) {
+          enabled = false;
+          toast('Telefon nie zezwolił na podtrzymanie ekranu.');
+        }
+      } finally {
+        if (pending===request) pending = null;
+        updateButtons();
+      }
+    }
+
+    document.addEventListener('click',event=>{
+      if (!event.target.closest('[data-recipe-wake]') || recipeKey===null) return;
+      if (enabled) {
+        enabled = false;
+        release();
+      } else if (typeof navigator.wakeLock?.request==='function') {
+        enabled = true;
+        void acquire();
+      } else {
+        toast('Ta przeglądarka nie obsługuje podtrzymywania ekranu.');
+      }
+    });
+    document.addEventListener('visibilitychange',()=>{
+      if (document.hidden) release();
+      else void acquire();
+    });
+    window.addEventListener('pagehide',release);
+    window.addEventListener('pageshow',()=>void acquire());
+
+    return {
+      setRecipe(key) {
+        if (key===recipeKey) return;
+        recipeKey = key;
+        enabled = false;
+        release();
+      },
+      updateButtons
+    };
+  })();
+
   function render(){
+    recipeWakeLock.setRecipe(route.type==='recipe' ? `${route.book}:${route.category}:${route.recipe}` : null);
     exportPdfButton.title = route.type==='recipe' ? 'PDF tego przepisu' : 'Zapisz przepisy jako PDF';
     exportPdfButton.setAttribute('aria-label',exportPdfButton.title);
     if (appleTouchDevice && isInlineEditor(document.activeElement)) document.activeElement.blur();
@@ -421,17 +510,18 @@
       refreshResults();
     }
   }
-  function renderRecipe(){const b=bookBy(route.book),c=catBy(b,route.category),r=recipeBy(b,c,route.recipe);if(!b||!c||!r){route={type:'home'};return renderHome()};
+  function renderRecipe(){const b=bookBy(route.book),c=catBy(b,route.category),r=recipeBy(b,c,route.recipe);if(!b||!c||!r){route={type:'home'};return render()};
     const base=Number(r.servings)||4;
     const ingredientRows=r.sections.flatMap((section,si)=>(section.ingredients||[]).map((ingredient,ii)=>({section:si,index:ii,sectionName:section.name||`Etap ${si+1}`,amount:ingredient.amount||'',name:ingredient.name||''})));
     const scaleable=ingredientRows.filter(item=>readQuantity(item.amount)?.value>0&&!readQuantityRange(item.amount));
-    main.innerHTML=`<div class="recipe-screen" id="recipe-zoom-area">${crumb([{label:'Moja kuchnia',route:'home'},{label:b.name,route:`book:${b.id}`},{label:c.name,route:`category:${b.id}:${c.id}`},{label:r.name}])}${viewZoomControls('Widok przepisu','<button type="button" class="quiet-button" id="recipe-print">PDF przepisu</button>')}<article class="recipe-view"><header class="recipe-cover">${r.photo?`<img class="recipe-photo" src="${esc(r.photo)}" alt="Zdjęcie przepisu">`:''}<div class="eyebrow">${esc(c.name)} · ${esc(b.name)}</div><h1 class="heading">${esc(r.name)}</h1>${r.description?`<p class="recipe-description">${esc(r.description)}</p>`:''}${recipeSourceMarkup(r.sourceUrl)}</header><section class="portion-control" aria-label="Przeliczanie przepisu"><div class="calc-field"><label for="scale-scope">Przelicz</label><select id="scale-scope"><option value="all">Cały przepis</option>${r.sections.map((s,i)=>`<option value="${i}">Tylko: ${esc(s.name||`Etap ${i+1}`)}</option>`).join('')}</select></div><div class="calc-field"><label for="scale-mode">Według</label><select id="scale-mode"><option value="portions">Liczby porcji</option><option value="ingredient">Ilości składnika</option><option value="mass">Docelowej masy</option>${r.showPansAndMixer!==false?'<option value="pans">Liczby foremek</option>':''}</select></div><div class="calc-field portion-field" id="portion-setting"><label for="portion-count">Porcje</label><input id="portion-count" type="number" min="1" max="100" step="1" value="${base}"></div><div id="ingredient-setting" class="calc-field" hidden><label for="scale-ingredient">Składnik</label><select id="scale-ingredient"></select></div><div id="target-setting" class="calc-field" hidden><label for="scale-target">Nowa ilość</label><input id="scale-target" type="text" placeholder="np. 300 g"></div><div class="calc-field" id="fixed-goal-setting" hidden><label for="fixed-goal">Cel dla etapu</label><select id="fixed-goal">
+    main.innerHTML=`<div class="recipe-screen" id="recipe-zoom-area">${crumb([{label:'Moja kuchnia',route:'home'},{label:b.name,route:`book:${b.id}`},{label:c.name,route:`category:${b.id}:${c.id}`},{label:r.name}])}${viewZoomControls('Widok przepisu','<button type="button" class="quiet-button" id="recipe-print">PDF przepisu</button>'+recipeWakeButton)}<article class="recipe-view"><header class="recipe-cover">${r.photo?`<img class="recipe-photo" src="${esc(r.photo)}" alt="Zdjęcie przepisu">`:''}<div class="eyebrow">${esc(c.name)} · ${esc(b.name)}</div><h1 class="heading">${esc(r.name)}</h1>${r.description?`<p class="recipe-description">${esc(r.description)}</p>`:''}${recipeSourceMarkup(r.sourceUrl)}</header><section class="portion-control" aria-label="Przeliczanie przepisu"><div class="calc-field"><label for="scale-scope">Przelicz</label><select id="scale-scope"><option value="all">Cały przepis</option>${r.sections.map((s,i)=>`<option value="${i}">Tylko: ${esc(s.name||`Etap ${i+1}`)}</option>`).join('')}</select></div><div class="calc-field"><label for="scale-mode">Według</label><select id="scale-mode"><option value="portions">Liczby porcji</option><option value="ingredient">Ilości składnika</option><option value="mass">Docelowej masy</option>${r.showPansAndMixer!==false?'<option value="pans">Liczby foremek</option>':''}</select></div><div class="calc-field portion-field" id="portion-setting"><label for="portion-count">Porcje</label><input id="portion-count" type="number" min="1" max="100" step="1" value="${base}"></div><div id="ingredient-setting" class="calc-field" hidden><label for="scale-ingredient">Składnik</label><select id="scale-ingredient"></select></div><div id="target-setting" class="calc-field" hidden><label for="scale-target">Nowa ilość</label><input id="scale-target" type="text" placeholder="np. 300 g"></div><div class="calc-field" id="fixed-goal-setting" hidden><label for="fixed-goal">Cel dla etapu</label><select id="fixed-goal">
       <option value="">Przelicz proporcjonalnie</option><option value="mass">Zachowaj składnik i dopasuj masę</option>
       ${r.showPansAndMixer!==false?'<option value="pans">Zachowaj składnik i dopasuj foremki</option>':''}
     </select></div><div class="calc-field" id="target-mass-setting" hidden><label for="target-mass">Docelowa masa etapu (g)</label><input id="target-mass" type="number" min="1" inputmode="decimal"></div><div class="calc-field" id="pan-count-setting" hidden><label for="pan-count">Liczba foremek</label><input id="pan-count" type="number" min="1" step="1" inputmode="numeric"></div><details class="baking-settings" ${r.showPansAndMixer===false?'hidden':''}><summary>Foremki i limit robota</summary><div class="baking-fields"><div class="calc-field"><label for="pan-mass">Ciasto na foremkę (g)</label><input id="pan-mass" type="number" min="1" inputmode="decimal"></div><div class="calc-field"><label for="mixer-limit">Limit masy ciasta robota (g)</label><input id="mixer-limit" type="number" min="1" inputmode="decimal"></div></div></details><p id="baking-summary" class="calc-note" aria-live="polite" hidden></p><p id="scale-note" class="calc-note">Wybierz, czy przeliczać cały przepis, czy tylko jeden etap.</p></section><div class="top-actions recipe-actions" style="justify-content:flex-end;margin:0 0 14px">${r.sections.length ? `<button type="button" class="quiet-button" data-action="cook-recipe:${b.id}:${c.id}:${r.id}">Tryb gotowania</button>` : ''}<button class="quiet-button" data-action="edit-recipe:${b.id}:${c.id}:${r.id}">Edytuj przepis</button><button type="button" class="quiet-button" data-action="copy-recipe:${b.id}:${c.id}:${r.id}">Skopiuj przepis</button><button class="danger-button" data-action="delete-recipe:${b.id}:${c.id}:${r.id}">Usuń</button></div>${r.sections.map((s,i)=>`<section class="recipe-section" data-scale-section="${i}"><h2>${esc(s.name||`Etap ${i+1}`)}</h2>${stageContinuationMarkup(r.sections,i)}${s.description?`<p class="section-description">${esc(s.description)}</p>`:''}${s.ingredients?.length?`<div class="label">Składniki</div><ul class="ingredient-list">${s.ingredients.map((x,j)=>`<li><span class="amount" data-base-amount="${esc(x.amount||'')}" data-scale-section="${i}" data-scale-item="${i}:${j}">${esc(x.amount||'')}</span><span>${esc(x.name||'')}${linkedIngredientButton(x)}${r.bakerPercentages?`<small class="baker-percent" data-baker-percent hidden></small>`:''}</span></li>`).join('')}</ul>`:''}${s.instructions?`<div class="label" style="margin-bottom:8px">Jak przygotować</div><p class="instructions">${esc(s.instructions)}</p>`:''}${stagePhotosMarkup(s)}${r.bakerPercentages?`<p class="baker-summary" data-baker-summary hidden></p>`:''}<p class="stage-mass" data-stage-mass hidden></p></section>`).join('')}${r.remarks?`<section class="recipe-section"><h2>Uwagi</h2><p class="instructions">${esc(r.remarks)}</p></section>`:''}<div class="bake-journal-button"><button type="button" class="quiet-button" data-action="journal-recipe:${b.id}:${c.id}:${r.id}">Dziennik wypieków</button></div></article></div>`;
     setupRecipeScaling(r,base,scaleable);
     bindViewZoom(r.viewZoom,zoom=>saveViewZoom(r,zoom));
     main.querySelector('#recipe-print').addEventListener('click',exportOpenRecipePdf);
+    recipeWakeLock.updateButtons();
   }
 
   function viewZoomControls(label,extra='') {
@@ -898,7 +988,8 @@
     const displayed = displayedRecipeAmounts();
     const checked = new Set();
     let step = 0;
-    showForm('Tryb gotowania',`<div id="cook-stage"></div>
+    showForm('Tryb gotowania',`<div class="cooking-nav">${recipeWakeButton}</div>
+      <div id="cook-stage"></div>
       <div class="cooking-nav"><button type="button" class="quiet-button" id="cook-back">Wstecz</button>
         <button type="button" class="quiet-button" id="cook-next">Dalej</button></div>
       <div class="cooking-nav"><output id="cook-timer" aria-live="off"></output>
@@ -909,6 +1000,7 @@
     const clock = document.querySelector('#cook-timer');
     const stop = document.querySelector('#cook-stop');
     cookingTimer.mount({clock,stop});
+    recipeWakeLock.updateButtons();
 
     function renderStage() {
       const section = recipe.sections[step];
